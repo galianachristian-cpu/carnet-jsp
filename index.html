@@ -667,6 +667,47 @@
   .nav-item:hover i { transform: scale(1.12); }
   @media (max-width: 640px) { .nav-item { margin: 1px 6px; padding: 10px; } .nav-item.active::before { left: -6px; } }
 
+  /* ── Candidats au brevet ── */
+  .brv { background: var(--blanc); border: 1px solid var(--gris-bord); border-radius: 16px; overflow: hidden; margin-bottom: 20px; box-shadow: 0 8px 22px -12px rgba(121,31,31,.45); }
+  .brv-tete { display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: linear-gradient(120deg, #5c1313, #8f1d1d); color: #fff; border-bottom: 4px solid #ef9f27; }
+  .brv-tete > div:nth-child(2) { flex: 1; min-width: 0; }
+  .brv-tete h3 { margin: 0; font-size: 20px; color: #fff; }
+  .brv-tete p { margin: 2px 0 0; font-size: 13px; color: #f7d4d4; }
+  .brv-medaille { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fac775; color: #fac775; display: grid; place-items: center; font-size: 26px; }
+  .brv-nb { text-align: center; line-height: 1.1; }
+  .brv-nb b { display: block; font-size: 34px; color: #fac775; }
+  .brv-nb small { font-size: 12px; color: #f7d4d4; }
+  .brv-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; padding: 14px; }
+  .brv-carte { border: 1px solid var(--gris-bord); border-top: 3px solid #ef9f27; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .brv-qui { display: flex; align-items: center; gap: 12px; }
+  .brv-qui b { display: block; font-size: 15px; }
+  .brv-qui small { display: block; font-size: 12px; color: var(--gris-txt); }
+  .brv-anneau { width: 64px; height: 64px; flex: none; }
+  .brv-anneau circle { fill: none; stroke-width: 6; }
+  .brv-anneau .brv-fond { stroke: var(--gris-bord); }
+  .brv-anneau .brv-arc { stroke: #ef9f27; stroke-linecap: round; }
+  .brv-anneau text { font-size: 14px; font-weight: 700; fill: currentColor; }
+  .brv-reste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+  .brv-reste li { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--gris-bg); color: var(--gris-txt); }
+  .brv-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+  .brv-actions button, .brv-note button { min-height: 38px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--gris-bord); background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
+  .brv-vide { margin: 0; padding: 16px 18px; font-size: 14px; color: var(--gris-txt); }
+  .brv-note { margin: 0 14px 14px; font-size: 13px; color: var(--gris-txt); }
+  .brv-note summary { cursor: pointer; }
+  .brv-note button { margin: 6px 6px 0 0; }
+  .brv-note.alerte { color: var(--orange); font-weight: 600; }
+  .brv-jsp { border: 2px solid #ef9f27; }
+  .brv-barre { display: flex; gap: 4px; padding: 14px 14px 0; }
+  .brv-barre i { flex: 1; height: 8px; border-radius: 4px; background: var(--gris-bord); }
+  .brv-barre i.ok { background: #ef9f27; }
+  .brv-etapes { list-style: none; margin: 0; padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .brv-etapes li { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1.5px dashed var(--gris-bord); font-size: 13px; font-weight: 600; }
+  .brv-etapes li > i { font-size: 20px; color: #ef9f27; }
+  .brv-etapes li.ok { border: 1.5px solid var(--vert); background: var(--vert-pale); color: var(--vert); }
+  .brv-etapes li.ok > i { color: var(--vert); }
+  .brv-etapes small { display: block; font-size: 11px; font-weight: 400; }
+  .brv-pastille { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #8f1d1d; color: #fac775; font-size: 12px; font-weight: 700; white-space: nowrap; }
+
   /* Titres de section : icône dans une pastille */
   .section-header h2 > i.ti { width: 36px; height: 36px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 20px; background: var(--bleu-pale); color: var(--bleu); }
 
@@ -4105,6 +4146,7 @@ function showSection(sec) {
     case 'cursus': c.innerHTML = renderCursus(); break;
     case 'fiche-rh': c.innerHTML = renderFicheRH(); break;
   }
+  brevetAccueilSpecial(sec, c);
   if (changement) { c.classList.remove('entree'); void c.offsetWidth; c.classList.add('entree'); }
   fermerMenuMobile(); majNavBas(sec);
   const br = document.getElementById('btnRecherche'); if (br) br.hidden = !(currentUser && currentUser.role === 'admin');
@@ -4218,7 +4260,7 @@ function ficheJSP(id) {
   openModalWide(`<div class="fiche-jsp ${pc}">
     <div class="fj-tete">${avatar}
       <div class="fj-id"><h3>${e(j.prenom)} ${e(j.nom)}</h3>
-        <div class="fj-meta">${promoBadge(j.promotion)}${age ? '<span>' + age + '</span>' : ''}${j.ville ? '<span><i class="ti ti-map-pin" aria-hidden="true"></i> ' + e(j.ville) + '</span>' : ''}</div></div>
+        <div class="fj-meta">${promoBadge(j.promotion)}${brevetPastille(j)}${age ? '<span>' + age + '</span>' : ''}${j.ville ? '<span><i class="ti ti-map-pin" aria-hidden="true"></i> ' + e(j.ville) + '</span>' : ''}</div></div>
       <button class="fj-fermer" onclick="closeModal()" aria-label="Fermer"><i class="ti ti-x"></i></button></div>
     <div class="fj-kpis">
       <div class="fj-kpi ${st.nonExc ? 'rouge' : 'vert'}"><b>${st.nonExc}</b><span>Abs. non excusées</span></div>
@@ -4467,6 +4509,79 @@ function banniereAnniversaireJSP(j) {
   return `<button class="anniv-bandeau" onclick="annivOuvrirCarte(${JSON.stringify(j.id).replace(/"/g, '&quot;')})">
     <span class="anniv-bandeau-ico" aria-hidden="true">🎂</span>
     <span><b>Joyeux anniversaire ${escTexte(j.prenom)}&nbsp;!</b><small>La section t'a préparé une carte : touche ici pour la voir.</small></span></button>`;
+}
+
+// ══════════════════════════════════════════
+//  CANDIDATS AU BREVET
+//  Candidat = JSP 4, au moins 16 ans et un jour au 30 novembre de l'année du brevet (né au plus tard
+//  le 29 novembre, 16 ans avant), brevet pas encore obtenu (j.brevetObtenu = date de saisie).
+//  Seuls les candidats sont affichés. L'avancement reprend DB.cursusSuivi ; les familles ne le reçoivent
+//  que si le serveur l'envoie (marque « vueFamille », script sql/2026-11-29_brevet_vue_famille.sql).
+// ══════════════════════════════════════════
+const BREVET_DOSSIER = ['aptbrevet', 'candbrevet'];
+// À partir du 29 novembre, on prépare le brevet de l'année suivante
+function brevetAnnee(d) { d = d || new Date(); return d.getFullYear() + (d.getMonth() === 11 || (d.getMonth() === 10 && d.getDate() >= 29) ? 1 : 0); }
+function brevetAge(j, a) { return /^\d{4}-\d{2}-\d{2}/.test(j.dateNaissance || '') && j.dateNaissance.slice(0, 10) <= (a - 16) + '-11-29'; }
+// JSP 3 dont le passage en JSP 4 est décidé mais pas encore appliqué : réservé au chef de section
+function brevetPassagePrevu(j, a) {
+  if (!currentUser || currentUser.role !== 'admin' || gradeNum(j.promotion) !== 3) return false;
+  const S = (DB.passagesGrade || {})[String(a - 1)];
+  return !!(S && !S.applique && S.decisions && S.decisions[j.id] === 'passe');
+}
+function brevetCandidat(j, a) { a = a || brevetAnnee(); return !j.brevetObtenu && brevetAge(j, a) && (gradeNum(j.promotion) === 4 || brevetPassagePrevu(j, a)); }
+function brevetEtapes(j) {
+  const v = (getCursus().valeurs || {})[j.id] || {};
+  return getCursus().items.filter(it => it.etape || BREVET_DOSSIER.includes(it.id))
+    .map(it => ({ nom: it.id === 'aptbrevet' ? 'Aptitude physique' : it.id === 'candbrevet' ? 'Candidature au brevet' : etapeCourt(it), ok: !!v[it.id] }));
+}
+function brevetAnneau(fait, total) {
+  const c = 163.4;
+  return `<svg class="brv-anneau" viewBox="0 0 64 64" role="img" aria-label="${fait} étapes validées sur ${total}"><circle cx="32" cy="32" r="26" class="brv-fond"/>${fait ? `<circle cx="32" cy="32" r="26" class="brv-arc" stroke-dasharray="${(c * fait / (total || 1)).toFixed(1)} ${c}" transform="rotate(-90 32 32)"/>` : ''}<text x="32" y="37" text-anchor="middle">${fait}/${total}</text></svg>`;
+}
+function brevetPastille(j) { return brevetCandidat(j) ? `<span class="brv-pastille"><i class="ti ti-award" aria-hidden="true"></i> Brevet ${brevetAnnee()}</span>` : ''; }
+function brevetMarquer(id, obtenu) {
+  if (!currentUser || currentUser.role !== 'admin') return;
+  const j = DB.jsps.find(x => x.id == id); if (!j) return;
+  if (!confirm(obtenu ? j.prenom + ' ' + j.nom + ' a déjà le brevet ? Son nom sera retiré des candidats.' : 'Remettre ' + j.prenom + ' ' + j.nom + ' parmi les candidats possibles ?')) return;
+  if (obtenu) j.brevetObtenu = dateISOLocale(new Date()); else delete j.brevetObtenu;
+  saveData(); showSection(currentSection);
+}
+// Carte d'accueil de l'encadrement : chef de section (avec actions) et animateurs (lecture seule)
+function carteBrevet() {
+  if (!(DB.jsps || []).length) return '';
+  const a = brevetAnnee(), chef = !!currentUser && currentUser.role === 'admin', e = escTexte;
+  const liste = DB.jsps.filter(j => brevetCandidat(j, a)).sort((x, y) => (x.nom || '').localeCompare(y.nom || ''));
+  const sansDate = chef ? DB.jsps.filter(j => !j.brevetObtenu && !j.dateNaissance && (gradeNum(j.promotion) === 4 || brevetPassagePrevu(j, a))) : [];
+  const obtenus = chef ? DB.jsps.filter(j => j.brevetObtenu) : [];
+  const cartes = liste.map(j => {
+    const et = brevetEtapes(j), reste = et.filter(x => !x.ok);
+    return `<article class="brv-carte"><div class="brv-qui">${brevetAnneau(et.length - reste.length, et.length)}<div><b>${e(j.prenom)} ${e(j.nom)}</b><small>${brevetPassagePrevu(j, a) ? 'Passe JSP 4 à la soirée coquillage' : e(j.promotion)} · ${reste.length ? reste.length + (reste.length > 1 ? ' étapes' : ' étape') + ' à valider' : 'toutes les étapes sont validées'}</small></div></div>
+      ${reste.length ? `<ul class="brv-reste">${reste.map(x => `<li>${e(x.nom)}</li>`).join('')}</ul>` : ''}
+      ${chef ? `<div class="brv-actions"><button type="button" onclick="ficheJSP(${Number(j.id)})"><i class="ti ti-list-check" aria-hidden="true"></i> Valider des étapes</button><button type="button" onclick="brevetMarquer(${Number(j.id)},true)">A déjà le brevet</button></div>` : ''}</article>`;
+  }).join('');
+  return `<section class="brv">
+    <header class="brv-tete"><span class="brv-medaille"><i class="ti ti-award" aria-hidden="true"></i></span><div><h3>Objectif brevet ${a}</h3><p>Formation et montée en compétence</p></div><div class="brv-nb"><b>${liste.length}</b><small>candidat${liste.length > 1 ? 's' : ''}</small></div></header>
+    ${liste.length ? `<div class="brv-grille">${cartes}</div>` : `<p class="brv-vide">Aucun candidat pour le moment. Un JSP apparaît ici dès qu'il est en JSP 4 et qu'il a l'âge requis.</p>`}
+    ${sansDate.length ? `<p class="brv-note alerte"><i class="ti ti-alert-circle" aria-hidden="true"></i> Date de naissance à compléter pour ne pas oublier un candidat : ${e(sansDate.map(j => j.prenom + ' ' + j.nom).join(', '))}</p>` : ''}
+    ${obtenus.length ? `<details class="brv-note"><summary>Brevet déjà obtenu (${obtenus.length})</summary>${obtenus.map(j => `<button type="button" onclick="brevetMarquer(${Number(j.id)},false)">${e(j.prenom)} ${e(j.nom)} : annuler</button>`).join('')}</details>` : ''}
+  </section>`;
+}
+// Bloc du profil JSP / famille : uniquement pour un candidat, et uniquement ses propres données
+function blocBrevetJSP(j) {
+  const a = brevetAnnee(); if (!brevetCandidat(j, a)) return '';
+  const C = DB.cursusSuivi, et = C && C.vueFamille ? brevetEtapes(j) : [], fait = et.filter(x => x.ok).length;
+  return `<section class="brv brv-jsp">
+    <header class="brv-tete"><span class="brv-medaille"><i class="ti ti-award" aria-hidden="true"></i></span><div><h3>${escTexte(j.prenom)}, cap sur le brevet ${a}</h3><p>Tu as l'âge pour le présenter.${et.length ? ' ' + fait + ' étape' + (fait > 1 ? 's' : '') + ' validée' + (fait > 1 ? 's' : '') + ' sur ' + et.length + '.' : ''}</p></div></header>
+    ${et.length ? `<div class="brv-barre" aria-hidden="true">${et.map((x, i) => `<i class="${i < fait ? 'ok' : ''}"></i>`).join('')}</div>
+    <ul class="brv-etapes">${et.map(x => `<li class="${x.ok ? 'ok' : ''}"><i class="ti ${x.ok ? 'ti-circle-check' : 'ti-target'}" aria-hidden="true"></i><span>${escTexte(x.nom)}<small>${x.ok ? 'Validée' : 'À venir'}</small></span></li>`).join('')}</ul>` : `<p class="brv-vide">La formation brevet et la montée en compétence commencent. Donne le maximum !</p>`}
+  </section>`;
+}
+// Comptes animateurs : la carte s'affiche sur leur écran de départ et dans le guide d'animation
+function brevetAccueilSpecial(sec, c) {
+  if (!currentUser || currentUser.role !== 'special' || sec === 'dashboard') return;
+  const ac = currentUser.acces || {}; if (!ac.animation && !ac['animation-edit']) return;
+  const depart = MODULES_ACCES.find(m => ac[m.key]);
+  if (sec === 'animation' || (depart && depart.section === sec)) c.insertAdjacentHTML('afterbegin', carteBrevet());
 }
 
 // ══════════════════════════════════════════
@@ -6866,6 +6981,7 @@ function renderDashboard() {
     ${blocDemandesAttestation()}
     ${sigCarte()}
     ${banniereAccueil(prochains[0])}
+    ${carteBrevet()}
     <div class="stats-grid">
       <div class="stat-card bleu"><i class="ti ti-users stat-ico" aria-hidden="true"></i><div class="stat-val">${totalJSP}</div><div class="stat-lbl">JSP inscrits</div></div>
       <div class="stat-card ${absNE ? 'rouge' : 'vert'}"><i class="ti ti-calendar-x stat-ico" aria-hidden="true"></i><div class="stat-val">${absNE}</div><div class="stat-lbl">Absences non excusées</div></div>
@@ -6900,6 +7016,7 @@ function renderDashboard() {
               <td style="display:flex;align-items:center;gap:10px">
           ${j.photo ? '<img src="'+j.photo+'" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid var(--promo, var(--bleu))">' : '<div style="width:36px;height:36px;border-radius:50%;background:var(--promo, var(--bleu));color:white;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0">'+j.prenom[0]+j.nom[0]+'</div>'}
           <strong>${j.prenom} ${j.nom}</strong>
+          ${brevetPastille(j)}
           ${stats.alerte ? '<i class="ti ti-alert-triangle" style="color:#b91c1c;font-size:15px" title="Seuil alerte absences atteint"></i>' : ''}
           </td>
               <td>${promoBadge(j.promotion)}</td>
@@ -17190,6 +17307,7 @@ function renderParentAccueil() {
 
   // Carte « Prochaine séance » (ou bouton simple s'il n'y a rien de prévu)
   html2 += banniereAnniversaireJSP(j);
+  html2 += blocBrevetJSP(j);
   html2 += banniereGradeJSP(j);
   html2 += banniereFelicJSP(j);
   html2 += renderCarteProchaineSeance(j);
