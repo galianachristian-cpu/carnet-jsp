@@ -1,4 +1,4 @@
-# Signalements des animateurs : conception courte (à valider)
+# Signalements des animateurs : conception courte (validée)
 
 Dépôt concerné : `carnet-jsp` seulement.
 
@@ -29,8 +29,8 @@ Permettre aux animateurs de signaler un fait sur un ou plusieurs JSP. Le chef de
 ## Protection des données
 - Table Supabase à part, sur le modèle des documents RH (accès direct fermé).
 - Fonction « ajouter » : administrateur ou accès « Signalements ».
-- Fonctions « lire », « modifier », « supprimer » et activation de la visibilité : administrateur seulement, contrôlé par le serveur.
-- L'activation écrit la table et la copie « Comportement » en respectant la synchro (pas d'écrasement entre tablettes).
+- Fonctions « lire », « modifier », « supprimer » : administrateur seulement, contrôlé par le serveur.
+- L'activation est réservée à l'administrateur dans l'application. Elle ajoute une copie dans « Comportement » par la synchro habituelle. Le serveur ne bloque pas à part cette écriture : les comptes spéciaux peuvent déjà, techniquement, écrire dans le carnet.
 - Suppression d'un JSP : ses signalements sont supprimés.
 - Un script daté dans `sql/`, à exécuter à la main dans Supabase.
 - Aucune migration : les comportements déjà saisis ne changent pas.
@@ -39,7 +39,7 @@ Permettre aux animateurs de signaler un fait sur un ou plusieurs JSP. Le chef de
 1. **Module séparé (choisi)** : notes internes distinctes de ce que voit la famille.
 2. Case « visible par la famille » dans « Comportement » : un seul écran, mais filtrage familles à modifier, avec un risque d'exposer une note interne.
 
-Pour ranger les signalements, deux choix : dans les données du carnet (pas de script, mais protection par l'écran seulement) ou dans une table à part (un script, contrôle par le serveur). La table à part est proposée, pour garantir que seul l'administrateur lit et publie.
+Pour ranger les signalements, deux choix : dans les données du carnet (pas de script, mais protection par l'écran seulement) ou dans une table à part (un script, contrôle par le serveur). La table à part est proposée, pour garantir que seul l'administrateur lit les signalements.
 
 ## Limites
 - Le nom du signalant est déclaratif : le compte est partagé.
@@ -52,3 +52,6 @@ Pour ranger les signalements, deux choix : dans les données du carnet (pas de s
 
 ## Laissé au réalisateur
 Mise en page, noms des fonctions et des colonnes, tests (avec des données fictives).
+
+## État au 29/11/2026
+Validé et développé (branche locale `signalements`). Tests : 22 sur le script (base locale), 21 en navigateur (fausse base), données fictives. **Pas encore en ligne** (accès en écriture au dépôt refusé dans la session) et **script Supabase pas encore exécuté**.
