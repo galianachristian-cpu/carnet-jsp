@@ -4470,7 +4470,7 @@ function banniereAnniversaireJSP(j) {
 }
 
 // ══════════════════════════════════════════
-//  PASSAGES DE GRADE (Sainte-Barbe / soirée coquillage)
+//  PASSAGES DE GRADE (soirée coquillage)
 //  1. Le chef de section décide pour chaque JSP : passe au grade supérieur ou redouble (rien n'est visible des familles).
 //  2. Le soir de la cérémonie, « Appliquer les passages » met à jour les grades et fait apparaître la carte
 //     de félicitations dans le Carnet des JSP qui passent. Les redoublants ne voient rien.
@@ -4486,9 +4486,32 @@ function getPassagesGrade() {
 function gradeAnnee() { return window._gradeAnnee || String(new Date().getFullYear()); }
 function gradeSession(annee) {
   const P = getPassagesGrade(), a = annee || gradeAnnee();
-  if (!P[a]) P[a] = { date: a + '-12-04', decisions: {}, applique: false };
+  if (!P[a]) P[a] = { date: '', decisions: {}, applique: false };
   if (!P[a].decisions) P[a].decisions = {};
+  gradeDateDepuisPlanning(P[a], a);
   return P[a];
+}
+// Soirée coquillage (anniversaire de la fusion des centres de Cruzy et Quarante) : elle remplace la Sainte-Barbe.
+// C'est le planning qui fait foi. On cherche l'événement de l'automne de l'année « a ».
+function coquillagePlanning(a) {
+  const saison = a + '-' + (+a + 1);
+  let evts = DB.saison === saison ? DB.planning : null;
+  if (!evts) { try { evts = JSON.parse(localStorage.getItem('carnet_jsp_planning_' + saison)); } catch (e) { evts = null; } }
+  const net = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const trouves = (evts || []).filter(p => p && String(p.date || '').startsWith(a + '-') && p.date.slice(5, 7) >= '09'
+    && /coquillage|sainte?[ -]barbe/.test(net(p.titre)) && !/reunion|preparation|rangement|installation|course/.test(net(p.titre)))
+    .sort((x, y) => (net(y.type) === 'ceremonie') - (net(x.type) === 'ceremonie') || x.date.localeCompare(y.date));
+  return trouves.length ? trouves[0].date : '';
+}
+// Recopie la date du planning dans la fiche de l'année (figée une fois les passages appliqués)
+function gradeDateDepuisPlanning(S, a) {
+  if (S.applique) return;
+  const d = coquillagePlanning(a);
+  if (d) { S.date = d; S.datePlanning = true; return; }
+  // Événement retiré du planning affiché : on oublie la date qui en venait
+  if (S.datePlanning && DB.saison === a + '-' + (+a + 1)) { S.date = ''; delete S.datePlanning; }
+  // Ancien 4 décembre mis automatiquement : on ne l'invente plus
+  if (!S.datePlanning && !S.dateSaisie && S.date === a + '-12-04') S.date = '';
 }
 function renderPassagesGrade() {
   const a = gradeAnnee(), S = gradeSession(a), e = escTexte;
@@ -4520,8 +4543,9 @@ function renderPassagesGrade() {
       <button class="an-btn" onclick="gradeImprimerCartes()"><i class="ti ti-printer"></i> Imprimer les cartes</button></div></div>
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
-      <div class="form-group" style="margin:0;min-width:200px"><label>Date de la cérémonie (Sainte-Barbe)</label>
-        <input type="date" value="${e(S.date || '')}" ${S.applique ? 'disabled' : ''} onchange="gradeSession().date=this.value;saveData();showSection('passages-grade')"></div>
+      <div class="form-group" style="margin:0;min-width:200px"><label>Date de la soirée coquillage</label>
+        <input type="date" value="${e(S.date || '')}" ${S.applique || S.datePlanning ? 'disabled' : ''} onchange="const s=gradeSession();s.date=this.value;s.dateSaisie=true;saveData();showSection('passages-grade')">
+        <div class="an-small an-muted" style="margin-top:4px">${S.datePlanning ? 'Reprise du planning. Pour la changer, modifie le planning.' : S.applique ? '' : 'Pas trouvée dans le planning : ajoute l\'événement « Soirée Coquillage ».'}</div></div>
       <div style="flex:1;min-width:220px;font-size:14px">
         <span class="badge badge-vert">${nb.passe} passent</span> <span class="badge badge-orange">${nb.redouble} redoublent</span> ${nb.attente ? `<span class="badge badge-rouge">${nb.attente} à décider</span>` : ''}</div>
       ${S.applique ? `<span class="badge badge-vert">Appliqué le ${e(new Date(S.appliqueLe).toLocaleDateString('fr-FR'))}</span>`
@@ -4601,7 +4625,7 @@ function gradeCommander() {
   const art = STOCK_ARTICLES.find(a => a.id === 'grade');
   _cmdDraftLignes = lignes.map(x => ({ articleId: 'grade', article: art.label.replace(/ \(.*\)$/, ''), taille: x.g, qte: x.m, checked: true }));
   const corps = document.getElementById('cmd-lignes-body'); if (corps) corps.innerHTML = renderCmdLignesBody();
-  const rem = document.getElementById('cmd-remarques'); if (rem && !rem.value) rem.value = 'Grades pour les passages de grade (Sainte-Barbe ' + gradeAnnee() + ')';
+  const rem = document.getElementById('cmd-remarques'); if (rem && !rem.value) rem.value = 'Grades pour les passages de grade (soirée coquillage ' + gradeAnnee() + ')';
 }
 function gradeDecider(id, v) {
   const S = gradeSession(); if (S.applique) return;
@@ -4635,7 +4659,7 @@ function gradeAppliquer() {
       remis[vers] = (remis[vers] || 0) + 1;
       if (ancien) recup[ancien] = (recup[ancien] || 0) + 1;
       const m = { id: nextId(DB.mouvementsHabillement), jspId: j.id, type: 'passage_grade', article: 'Grade', ancienneTaille: ancien, nouvelleTaille: vers, date,
-        remarque: 'Passage de grade (Sainte-Barbe ' + gradeAnnee() + ')', saison: getSaisonFromDate(date) };
+        remarque: 'Passage de grade (soirée coquillage ' + gradeAnnee() + ')', saison: getSaisonFromDate(date) };
       DB.mouvementsHabillement.push(m); S.mvtIds.push(m.id);
     }
     hab.gradePorte = vers; hab.maj = new Date().toLocaleDateString('fr-FR');
@@ -5035,10 +5059,11 @@ function etapesRafraichir() {
   if (bg && !bg.classList.contains('hidden') && fiche && window._ficheOuverte) { ficheJSP(window._ficheOuverte); return; }
   if (['cursus', 'dashboard', 'passages-grade', 'fiche-rh'].includes(currentSection)) showSection(currentSection);
 }
-// Date de la Sainte-Barbe (passages de grade) de l'année, sinon le 4 décembre
-function dateSainteBarbe() {
-  const a = String(new Date().getFullYear()), S = (DB.passagesGrade || {})[a];
-  return (S && S.date) || a + '-12-04';
+// Date de la soirée coquillage de l'année : celle du planning, sinon celle saisie dans Passages de grade, sinon rien
+function dateCoquillage() {
+  const a = String(new Date().getFullYear()), S = Object.assign({}, (DB.passagesGrade || {})[a]);
+  gradeDateDepuisPlanning(S, a);
+  return S.date || '';
 }
 // Carte du tableau de bord : rappels des étapes de formation à valider
 function carteEtapes() {
@@ -5046,11 +5071,11 @@ function carteEtapes() {
   const lignes = DB.jsps.map(j => ({ j, e: etapesJSP(j) })).filter(x => x.e.aFaire.length || x.e.enRetard.length)
     .sort((a, b) => b.e.enRetard.length - a.e.enRetard.length || b.e.aFaire.length - a.e.aFaire.length);
   const nbRetard = lignes.reduce((t, x) => t + x.e.enRetard.length, 0), nbAFaire = lignes.reduce((t, x) => t + x.e.aFaire.length, 0);
-  const sb = dateSainteBarbe(), jours = Math.ceil((new Date(sb + 'T12:00') - new Date()) / 864e5);
+  const sc = dateCoquillage(), jours = sc ? Math.round((new Date(sc + 'T12:00') - new Date(dateISOLocale(new Date()) + 'T12:00')) / 864e5) : -1;
   const proche = jours >= 0 && jours <= 60 && nbAFaire;
   if (!lignes.length) return `<div class="carte-docs complet"><div class="cd-txt"><b><i class="ti ti-circle-check" aria-hidden="true"></i> Étapes de formation : tout est validé 🎉</b><small>PSC1, natation, visite médicale, fiche RH, modules JSP 4…</small></div><button class="btn-cancel" onclick="showSection('cursus')">Voir le suivi</button></div>`;
   return `<div class="carte-docs"><div class="cd-tete"><div class="cd-txt"><b><i class="ti ti-list-check" aria-hidden="true"></i> Étapes de formation à valider</b>
-      <small>${nbRetard ? `<span style="color:var(--rouge);font-weight:700">${nbRetard} en retard</span> · ` : ''}${nbAFaire} à valider cette année${proche ? ` · <b>Sainte-Barbe dans ${jours} jour${jours > 1 ? 's' : ''}</b>` : ''}</small></div>
+      <small>${nbRetard ? `<span style="color:var(--rouge);font-weight:700">${nbRetard} en retard</span> · ` : ''}${nbAFaire} à valider cette année${proche ? ` · <b>Soirée coquillage ${jours ? `dans ${jours} jour${jours > 1 ? 's' : ''}` : "aujourd'hui"}</b>` : ''}</small></div>
       <button class="btn-add" onclick="showSection('cursus')"><i class="ti ti-list-check"></i> Valider</button></div>
     <div class="cd-liste">${lignes.slice(0, 10).map(x => `<button class="cd-jsp ${promoClasse(x.j.promotion)}" onclick="ficheJSP(${x.j.id})" title="${escTexte((x.e.enRetard.length ? 'En retard : ' + x.e.enRetard.map(etapeCourt).join(', ') + '. ' : '') + (x.e.aFaire.length ? 'À valider : ' + x.e.aFaire.map(etapeCourt).join(', ') : ''))}"><span class="cd-av">${escTexte((x.j.prenom || '?')[0] + (x.j.nom || '?')[0])}</span>${escTexte(x.j.prenom)} ${escTexte(x.j.nom)}<em style="${x.e.enRetard.length ? 'background:var(--rouge)' : 'background:var(--orange)'}">${x.e.enRetard.length + x.e.aFaire.length}</em></button>`).join('')}${lignes.length > 10 ? `<button class="cd-jsp" onclick="showSection('cursus')">+ ${lignes.length - 10} autres</button>` : ''}</div>
   </div>`;
