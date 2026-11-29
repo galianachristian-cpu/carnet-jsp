@@ -4528,7 +4528,17 @@ function brevetPassagePrevu(j, a) {
   const S = (DB.passagesGrade || {})[String(a - 1)];
   return !!(S && !S.applique && S.decisions && S.decisions[j.id] === 'passe');
 }
-function brevetCandidat(j, a) { a = a || brevetAnnee(); return !j.brevetObtenu && brevetAge(j, a) && (gradeNum(j.promotion) === 4 || brevetPassagePrevu(j, a)); }
+// JSP 3 que le chef de section présente sans attendre la soirée coquillage (j.brevetPresente = année) :
+// visible de l'encadrement, des animateurs et du JSP, sans toucher au grade ni aux décisions de passage
+function brevetPresente(j, a) { return gradeNum(j.promotion) === 3 && Number(j.brevetPresente) === a; }
+function brevetCandidat(j, a) { a = a || brevetAnnee(); return !j.brevetObtenu && brevetAge(j, a) && (gradeNum(j.promotion) === 4 || brevetPresente(j, a) || brevetPassagePrevu(j, a)); }
+function brevetPresenter(id, oui) {
+  if (!currentUser || currentUser.role !== 'admin') return;
+  const j = DB.jsps.find(x => x.id == id), a = brevetAnnee(); if (!j) return;
+  if (!confirm(oui ? 'Mettre ' + j.prenom + ' ' + j.nom + ' dans l\'objectif brevet ' + a + ' ? Les animateurs et ce JSP le verront. Son grade ne change pas.' : 'Retirer ' + j.prenom + ' ' + j.nom + ' de l\'objectif brevet ' + a + ' ?')) return;
+  if (oui) j.brevetPresente = a; else delete j.brevetPresente;
+  saveData(); showSection(currentSection);
+}
 function brevetEtapes(j) {
   const v = (getCursus().valeurs || {})[j.id] || {};
   return getCursus().items.filter(it => it.etape || BREVET_DOSSIER.includes(it.id))
@@ -4553,15 +4563,17 @@ function carteBrevet() {
   const liste = DB.jsps.filter(j => brevetCandidat(j, a)).sort((x, y) => (x.nom || '').localeCompare(y.nom || ''));
   const sansDate = chef ? DB.jsps.filter(j => !j.brevetObtenu && !j.dateNaissance && (gradeNum(j.promotion) === 4 || brevetPassagePrevu(j, a))) : [];
   const obtenus = chef ? DB.jsps.filter(j => j.brevetObtenu) : [];
+  const aPresenter = chef ? DB.jsps.filter(j => !j.brevetObtenu && gradeNum(j.promotion) === 3 && brevetAge(j, a) && !brevetPresente(j, a)) : [];
   const cartes = liste.map(j => {
     const et = brevetEtapes(j), reste = et.filter(x => !x.ok);
-    return `<article class="brv-carte"><div class="brv-qui">${brevetAnneau(et.length - reste.length, et.length)}<div><b>${e(j.prenom)} ${e(j.nom)}</b><small>${brevetPassagePrevu(j, a) ? 'Passe JSP 4 à la soirée coquillage' : e(j.promotion)} · ${reste.length ? reste.length + (reste.length > 1 ? ' étapes' : ' étape') + ' à valider' : 'toutes les étapes sont validées'}</small></div></div>
+    return `<article class="brv-carte"><div class="brv-qui">${brevetAnneau(et.length - reste.length, et.length)}<div><b>${e(j.prenom)} ${e(j.nom)}</b><small>${brevetPresente(j, a) || brevetPassagePrevu(j, a) ? 'JSP 4 à la soirée coquillage' : e(j.promotion)} · ${reste.length ? reste.length + (reste.length > 1 ? ' étapes' : ' étape') + ' à valider' : 'toutes les étapes sont validées'}</small></div></div>
       ${reste.length ? `<ul class="brv-reste">${reste.map(x => `<li>${e(x.nom)}</li>`).join('')}</ul>` : ''}
-      ${chef ? `<div class="brv-actions"><button type="button" onclick="ficheJSP(${Number(j.id)})"><i class="ti ti-list-check" aria-hidden="true"></i> Valider des étapes</button><button type="button" onclick="brevetMarquer(${Number(j.id)},true)">A déjà le brevet</button></div>` : ''}</article>`;
+      ${chef ? `<div class="brv-actions"><button type="button" onclick="ficheJSP(${Number(j.id)})"><i class="ti ti-list-check" aria-hidden="true"></i> Valider des étapes</button><button type="button" onclick="brevetMarquer(${Number(j.id)},true)">A déjà le brevet</button>${brevetPresente(j, a) ? `<button type="button" onclick="brevetPresenter(${Number(j.id)},false)">Retirer</button>` : ''}</div>` : ''}</article>`;
   }).join('');
   return `<section class="brv">
     <header class="brv-tete"><span class="brv-medaille"><i class="ti ti-award" aria-hidden="true"></i></span><div><h3>Objectif brevet ${a}</h3><p>Formation et montée en compétence</p></div><div class="brv-nb"><b>${liste.length}</b><small>candidat${liste.length > 1 ? 's' : ''}</small></div></header>
     ${liste.length ? `<div class="brv-grille">${cartes}</div>` : `<p class="brv-vide">Aucun candidat pour le moment. Un JSP apparaît ici dès qu'il est en JSP 4 et qu'il a l'âge requis.</p>`}
+    ${aPresenter.length ? `<div class="brv-note">En JSP 3 avec l'âge requis (visible par toi seul) : ${aPresenter.map(j => `<button type="button" onclick="brevetPresenter(${Number(j.id)},true)">Présenter ${e(j.prenom)} ${e(j.nom)}</button>`).join('')}</div>` : ''}
     ${sansDate.length ? `<p class="brv-note alerte"><i class="ti ti-alert-circle" aria-hidden="true"></i> Date de naissance à compléter pour ne pas oublier un candidat : ${e(sansDate.map(j => j.prenom + ' ' + j.nom).join(', '))}</p>` : ''}
     ${obtenus.length ? `<details class="brv-note"><summary>Brevet déjà obtenu (${obtenus.length})</summary>${obtenus.map(j => `<button type="button" onclick="brevetMarquer(${Number(j.id)},false)">${e(j.prenom)} ${e(j.nom)} : annuler</button>`).join('')}</details>` : ''}
   </section>`;
