@@ -1374,6 +1374,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         <div class="nav-item" onclick="showSection('comportement')">
           <i class="ti ti-alert-triangle"></i><span>Comportement</span>
         </div>
+        <div class="nav-item" onclick="showSection('signalements')">
+          <i class="ti ti-flag"></i><span>Signalements</span>
+          <span id="badge-signalements" class="badge-nav" style="display:none;background:var(--rouge)">0</span>
+        </div>
         <div class="nav-item" onclick="showSection('resultats')">
           <i class="ti ti-school"></i><span>Résultats</span>
         </div>
@@ -2479,6 +2483,8 @@ function doLogout() {
   suiviEnvoyerTemps();
   currentUser = null;
   identifiants = null;
+  sigOublier();
+  closeModal();
   DB = loadData(); // la copie locale ne contient aucun mot de passe
   snapshotBase(DB, null);
   document.getElementById('loginWrap').style.display = '';
@@ -2508,6 +2514,7 @@ const MODULES_ACCES = [
   { key:'passages-grade', label:'Passages de grade', icon:'ti-award', section:'passages-grade', groupe:'Suivi JSP' },
   { key:'cursus', label:'Suivi du cursus', icon:'ti-list-check', section:'cursus', groupe:'Suivi JSP' },
   { key:'fiche-rh', label:'Fiches RH et documents', icon:'ti-id-badge-2', section:'fiche-rh', groupe:'Suivi JSP' },
+  { key:'signalements', label:'Signalements', icon:'ti-flag', section:'signalements', groupe:'Animation' },
   { key:'animation', label:"Guide d'animation", icon:'ti-presentation', section:'animation', groupe:'Animation' },
   { key:'animation-edit', label:"Guide d'animation : modifier les fiches", icon:'ti-presentation', section:'animation', groupe:'Animation' },
   { key:'jsps', label:'JSP (fiches)', icon:'ti-users', section:'jsps', groupe:'Administration' },
@@ -3887,6 +3894,7 @@ function showSection(sec) {
     case 'absences': c.innerHTML = renderAbsences(); break;
     case 'retards': c.innerHTML = renderRetards(); break;
     case 'comportement': c.innerHTML = renderComportement(); break;
+    case 'signalements': c.innerHTML = renderSignalements(); break;
     case 'resultats': c.innerHTML = renderResultats(); break;
     case 'questionnaires': c.innerHTML = renderQuestionnaires('questionnaires'); break;
     case 'competitions': c.innerHTML = renderCompetitions(); break;
@@ -4057,6 +4065,7 @@ function ficheJSP(id) {
       <div class="fj-bloc"><h4><i class="ti ti-school" aria-hidden="true"></i> Résultats</h4>${courbe}${notes || '<p class="fj-vide">Aucune note pour l\'instant</p>'}</div>
       <div class="fj-bloc"><h4><i class="ti ti-mood-smile" aria-hidden="true"></i> Comportement</h4>${comps || '<p class="fj-vide">Rien à signaler 👍</p>'}</div>
     </div>
+    ${blocSignalementsFiche(j)}
     ${blocDocumentsFiche(j)}
     ${blocEtapesFiche(j)}
     ${contacts ? `<div class="fj-bloc"><h4><i class="ti ti-address-book" aria-hidden="true"></i> Contacts</h4><div class="fj-contacts">${contacts}</div></div>` : ''}
@@ -6664,6 +6673,7 @@ function renderDashboard() {
       <button id="btnSyncAppel" class="btn-add btn-sync-appel" style="background:#16a34a;font-size:13px" onclick="syncAbsencesFromAppel()"><i class="ti ti-refresh"></i> Synchroniser avec l\'appli d\'appel</button>
     </div></div>
     ${blocDemandesAttestation()}
+    ${sigCarte()}
     ${banniereAccueil(prochains[0])}
     <div class="stats-grid">
       <div class="stat-card bleu"><i class="ti ti-users stat-ico" aria-hidden="true"></i><div class="stat-val">${totalJSP}</div><div class="stat-lbl">JSP inscrits</div></div>
@@ -7117,6 +7127,9 @@ function deleteJSP(id) {
   saveData(); showSection('jsps');
   // Documents de la fiche RH (stockés à part) : effacés au départ du JSP
   if (supabaseClient && identifiants) supabaseClient.rpc('carnet_docs_rh_purger', { p_login: identifiants.login, p_pass: identifiants.pass, p_jsp: Number(id) }).then(() => {}, () => {});
+  // Signalements (stockés à part) : effacés aussi
+  if (supabaseClient && identifiants) supabaseClient.rpc('carnet_signalements_purger', { p_login: identifiants.login, p_pass: identifiants.pass, p_jsp: Number(id) }).then(() => {}, () => {});
+  if (sigListe) sigListe = sigListe.filter(s => s.jsp != id);
 }
 
 
@@ -7700,6 +7713,221 @@ function saveRetard() {
     motif: document.getElementById('f_motif').value,
     remarque: document.getElementById('f_rem').value });
   saveData(); closeModal(); showSection('retards');
+}
+
+// ══════════════════════════════════════════
+//  SIGNALEMENTS : saisie par les animateurs, suivi réservé à l'admin
+// ══════════════════════════════════════════
+// Rangés hors du carnet (table carnet_signalements) : les comptes spéciaux reçoivent tout le carnet.
+// « Visible par la famille » = une copie dans DB.comportements (champ signalementId), sans le nom du signalant.
+const SIG_MOTIFS = { comportement: 'Comportement', respect: 'Respect', engagement: 'Engagement', tenue: 'Tenue et ponctualité', securite: 'Sécurité', materiel: 'Matériel', positif: 'Point positif' };
+const SIG_AIDES = { comportement: 'Perturbe la séance, bavardages répétés, conflit entre JSP', respect: "Envers un animateur ou un camarade : moqueries, langage", engagement: 'Manque de motivation, refus de participer, travail non fait', tenue: 'Tenue incomplète ou négligée, retards répétés', securite: 'Consigne non respectée, mise en danger', materiel: 'Dégradation, négligence', positif: "Entraide, progrès, initiative, esprit d'équipe" };
+const SIG_GRAVITES = { surveiller: '🟡 À surveiller', important: '🟠 Important', urgent: "🔴 Urgent (à voir aujourd'hui)" };
+const SIG_STATUTS = { nouveau: 'Nouveau', vu: 'Vu', en_cours: 'En cours', clos: 'Clos' };
+const SIG_ALERTE_NB = 3, SIG_ALERTE_JOURS = 60;
+let sigListe = null, sigErreur = '', sigCharge = null, sigChargeLe = 0, sigFiltre = 'ouverts', sigBrouillon = null, sigEnvoiEnCours = false, sigSession = 0;
+
+function sigAdmin() { return !!currentUser && currentUser.role === 'admin'; }
+function sigPeutSignaler() { return sigAdmin() || !!(currentUser && currentUser.acces && currentUser.acces.signalements); }
+function sigOublier() { sigListe = null; sigErreur = ''; sigCharge = null; sigChargeLe = 0; sigBrouillon = null; sigEnvoiEnCours = false; sigFiltre = 'ouverts'; sigSession++; }
+function sigErreurTexte(code) {
+  return ({ acces: "Ce compte n'a pas le droit de faire ça.", motif: 'Choisis un motif.', gravite: 'Choisis la gravité.', faits: 'Décris les faits.', nom: 'Choisis ton nom.', jsp: 'Choisis au moins un JSP (si le JSP vient d\'être ajouté, actualise la page).', trop: "Trop de signalements aujourd'hui : préviens le chef de section.", introuvable: "Ce signalement n'existe plus.", 'hors-ligne': 'Pas de connexion.' })[code]
+    || "L'envoi n'a pas abouti. Vérifie le réseau et réessaie. Si ça continue, préviens le chef de section.";
+}
+function sigUuid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+}
+function sigVide() { return { jsps: {}, motif: '', gravite: '', faits: '', par: '' }; } // jsps : { id du JSP : identifiant du signalement }
+function sigPublie(id) { return (DB.comportements || []).find(c => c.signalementId === id); }
+function sigDate(s) { return dateISOLocale(new Date(s.le)); }
+
+async function sigCharger(force) {
+  if (!sigAdmin()) return;
+  if (sigCharge) return sigCharge;
+  if (!force && sigChargeLe && Date.now() - sigChargeLe < 60000) return;
+  const session = sigSession;
+  const demande = (async () => {
+    try { const r = await rhRpc('carnet_signalements_liste', {}); if (session !== sigSession) return; sigListe = r.signalements || []; sigErreur = ''; }
+    catch (e) { if (session !== sigSession) return; sigErreur = e.message === 'serveur' ? "Impossible de lire les signalements. Vérifie le réseau (et que le script Supabase « signalements » a bien été exécuté)." : sigErreurTexte(e.message); }
+    sigChargeLe = Date.now();
+  })();
+  sigCharge = demande;
+  try { await demande; } finally { if (sigCharge === demande) sigCharge = null; }
+  if (session === sigSession) sigRafraichir();
+}
+function sigRafraichir() {
+  if (!sigAdmin()) return;
+  const a = document.getElementById('sigSuivi'); if (a && !(a.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) a.innerHTML = sigSuiviHtml();
+  const d = document.getElementById('sigCarte'); if (d) d.innerHTML = sigCarteHtml();
+  const f = document.getElementById('sigFiche'); if (f) f.innerHTML = sigFicheHtml(Number(f.dataset.jsp));
+  sigMajBadge();
+}
+function sigMajBadge() {
+  const b = document.getElementById('badge-signalements'); if (!b) return;
+  const n = (sigListe || []).filter(s => s.statut === 'nouveau').length;
+  b.textContent = n; b.style.display = n ? 'inline' : 'none';
+}
+// 3 signalements du même motif pour un même JSP sur les 60 derniers jours (hors points positifs)
+function sigAlertes(liste) {
+  const depuis = Date.now() - SIG_ALERTE_JOURS * 86400000, c = {};
+  (liste || []).forEach(s => {
+    if (s.motif === 'positif' || new Date(s.le).getTime() < depuis || !DB.jsps.some(j => j.id == s.jsp)) return;
+    const k = s.jsp + '|' + s.motif; (c[k] = c[k] || { jsp: s.jsp, motif: s.motif, nb: 0 }).nb++;
+  });
+  return Object.values(c).filter(x => x.nb >= SIG_ALERTE_NB);
+}
+
+// ── Saisie ──
+function sigFormHtml() {
+  if (!sigBrouillon) sigBrouillon = sigVide();
+  const b = sigBrouillon, noms = reuMembresBureau();
+  const puce = (actif, action, texte) => `<button type="button" class="btn-add" aria-pressed="${actif}" onclick="${action}" style="margin:0;font-size:14px;padding:10px 14px;${actif ? 'background:var(--bleu);color:white;border:2px solid var(--bleu)' : 'background:white;color:#111827;border:2px solid var(--gris-bord)'}">${actif ? '✓ ' : ''}${texte}</button>`;
+  const titre = t => `<div style="font-weight:700;margin:14px 0 8px">${t}</div>`;
+  const champ = 'width:100%;padding:11px;border:1px solid var(--gris-bord);border-radius:8px;font-size:15px';
+  const tries = [...DB.jsps].sort((x, y) => String(x.promotion).localeCompare(String(y.promotion)) || String(x.prenom).localeCompare(String(y.prenom)));
+  return `<div class="table-card" style="padding:18px">
+    <p style="font-size:13px;margin:0;padding:10px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px">⚠️ Un jeune en danger : préviens <b>tout de suite, de vive voix</b>, le chef de section. N'attends pas l'application.</p>
+    ${titre('1. Qui est concerné ?')}
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${tries.map(j => puce(!!b.jsps[j.id], `sigBasculerJsp(${Number(j.id)})`, escTexte(j.prenom + ' ' + j.nom) + ' <small>' + escTexte(j.promotion || '') + '</small>')).join('')}</div>
+    ${titre('2. Motif')}
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${Object.keys(SIG_MOTIFS).map(k => puce(b.motif === k, `sigChoisir('motif','${k}')`, (k === 'positif' ? '🟢 ' : '') + SIG_MOTIFS[k])).join('')}</div>
+    ${b.motif ? `<div style="font-size:13px;color:var(--gris-txt)">${SIG_AIDES[b.motif]}</div>` : ''}
+    ${b.motif !== 'positif' ? titre('3. Gravité') + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + Object.keys(SIG_GRAVITES).map(k => puce(b.gravite === k, `sigChoisir('gravite','${k}')`, SIG_GRAVITES[k])).join('') + '</div>' : ''}
+    ${titre('Les faits')}
+    <div style="font-size:13px;color:var(--gris-txt);margin-bottom:6px">Des faits, pas de jugement. Exemple : « a coupé la parole 3 fois malgré les rappels ».</div>
+    <textarea id="sigFaits" rows="4" maxlength="1500" oninput="sigBrouillon.faits=this.value" style="${champ}">${escTexte(b.faits)}</textarea>
+    ${titre('Signalé par (obligatoire)')}
+    <select id="sigPar" onchange="sigBrouillon.par=this.value" style="${champ}"><option value="">Choisis ton nom…</option>${noms.map(m => `<option value="${escTexte(m.nom)}" ${b.par === m.nom ? 'selected' : ''}>${escTexte(m.nom)}${m.role ? ' (' + escTexte(m.role) + ')' : ''}</option>`).join('')}</select>
+    ${noms.length ? '' : '<p style="color:var(--rouge);font-size:13px">Aucun nom dans l\'organigramme : préviens le chef de section.</p>'}
+    <div id="sigMessage" role="alert" style="margin-top:12px;font-weight:600;color:var(--rouge)"></div>
+    <button type="button" class="btn-add" id="sigBtnEnvoyer" onclick="sigEnvoyer()" style="margin-top:10px;font-size:16px;padding:12px 22px"><i class="ti ti-send"></i> Envoyer au chef de section</button>
+  </div>`;
+}
+function sigRedessinerForm() { const z = document.getElementById('sigForm'); if (z) z.innerHTML = sigFormHtml(); }
+function sigBasculerJsp(id) { if (sigEnvoiEnCours) return; if (sigBrouillon.jsps[id]) delete sigBrouillon.jsps[id]; else sigBrouillon.jsps[id] = sigUuid(); sigRedessinerForm(); }
+function sigChoisir(champ, val) { if (sigEnvoiEnCours) return; sigBrouillon[champ] = val; sigRedessinerForm(); }
+async function sigEnvoyer() {
+  if (sigEnvoiEnCours || !sigPeutSignaler()) return;
+  const b = sigBrouillon, msg = t => { const m = document.getElementById('sigMessage'); if (m) m.textContent = t; };
+  const ids = Object.keys(b.jsps);
+  const manque = !ids.length ? 'Choisis au moins un JSP.' : !b.motif ? 'Choisis un motif.' : (b.motif !== 'positif' && !b.gravite) ? 'Choisis la gravité.' : !b.faits.trim() ? 'Décris les faits.' : !b.par ? 'Choisis ton nom.' : '';
+  if (manque) return msg(manque);
+  const session = sigSession; sigEnvoiEnCours = true; msg('');
+  const btn = document.getElementById('sigBtnEnvoyer'); if (btn) btn.disabled = true;
+  try {
+    await rhRpc('carnet_signalements_ajouter', { p_items: ids.map(i => ({ id: b.jsps[i], jsp: Number(i) })), p_motif: b.motif, p_gravite: b.motif === 'positif' ? '' : b.gravite, p_faits: b.faits.trim(), p_par: b.par });
+    if (session !== sigSession) return;
+    sigEnvoiEnCours = false; sigBrouillon = sigVide(); sigRedessinerForm();
+    showToast('✅ Signalement envoyé au chef de section');
+    sigCharger(true);
+  } catch (e) {
+    if (session !== sigSession) return;
+    sigEnvoiEnCours = false; if (btn) btn.disabled = false;
+    msg(sigErreurTexte(e.message) + ' Ta saisie reste à l\'écran : ne ferme pas la page.');
+  }
+}
+
+// ── Suivi (admin) ──
+function sigAlertesHtml() {
+  return sigAlertes(sigListe).map(a => `<div style="padding:10px 12px;margin-bottom:8px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:14px">🔁 <b>${escTexte(jspNom(a.jsp))}</b> : ${a.nb} signalements « ${SIG_MOTIFS[a.motif]} » en ${SIG_ALERTE_JOURS} jours</div>`).join('');
+}
+function sigLigneHtml(s) {
+  const pub = sigPublie(s.id);
+  return `<div class="table-card" style="padding:14px;margin-bottom:12px">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <b>${escTexte(jspNom(s.jsp))}</b><span>${fmtDate(sigDate(s))}</span>
+      <span class="badge ${s.motif === 'positif' ? 'badge-bleu' : 'badge-gris'}">${s.motif === 'positif' ? '🟢 ' : ''}${escTexte(SIG_MOTIFS[s.motif] || s.motif)}</span>
+      ${s.gravite ? `<span>${escTexte(SIG_GRAVITES[s.gravite] || s.gravite)}</span>` : ''}
+      <span class="badge ${pub ? 'badge-orange' : 'badge-gris'}">${pub ? '👁 Visible par la famille' : '🔒 Interne'}</span>
+    </div>
+    <p style="white-space:pre-wrap;margin:10px 0 6px">${escTexte(s.faits)}</p>
+    <div style="font-size:13px;color:var(--gris-txt)">Signalé par ${escTexte(s.par)}</div>
+    <div style="display:grid;grid-template-columns:minmax(120px,160px) 1fr;gap:8px;margin:10px 0">
+      <select aria-label="Statut" id="sigStatut_${s.id}" onchange="sigEnregistrer('${s.id}')" style="padding:8px;border:1px solid var(--gris-bord);border-radius:8px">${Object.keys(SIG_STATUTS).map(k => `<option value="${k}" ${s.statut === k ? 'selected' : ''}>${SIG_STATUTS[k]}</option>`).join('')}</select>
+      <input aria-label="Suite donnée" id="sigSuite_${s.id}" value="${escTexte(s.suite)}" maxlength="1500" placeholder="Suite donnée (discussion, rappel au règlement, entretien…)" onchange="sigEnregistrer('${s.id}')" style="padding:8px;border:1px solid var(--gris-bord);border-radius:8px">
+    </div>
+    ${pub ? `<button class="btn-add" style="background:#6b7280;font-size:13px" onclick="sigRetirer('${s.id}')"><i class="ti ti-eye-off"></i> Ne plus montrer à la famille</button>`
+          : `<button class="btn-add" style="font-size:13px" onclick="sigModalPublier('${s.id}')"><i class="ti ti-eye"></i> Rendre visible par la famille…</button>`}
+    <button class="btn-add" style="background:var(--rouge);font-size:13px" onclick="sigSupprimer('${s.id}')" title="Supprimer"><i class="ti ti-trash"></i></button>
+  </div>`;
+}
+function sigSuiviHtml() {
+  const erreur = sigErreur ? `<p style="color:var(--rouge)">${escTexte(sigErreur)}</p>` : '';
+  if (!sigListe) return erreur || '<p>Chargement…</p>';
+  const vis = sigListe.filter(s => sigFiltre === 'tous' || s.statut !== 'clos');
+  return erreur + sigAlertesHtml()
+    + `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">${[['ouverts', 'À traiter'], ['tous', 'Tout l\'historique']].map(f => `<button class="btn-add" style="font-size:13px;${sigFiltre === f[0] ? '' : 'background:#6b7280'}" onclick="sigFiltre='${f[0]}';sigRafraichir()">${f[1]}</button>`).join('')}<button class="btn-add" style="background:#6b7280;font-size:13px" onclick="sigCharger(true)"><i class="ti ti-refresh"></i> Actualiser</button></div>`
+    + (vis.map(sigLigneHtml).join('') || '<p style="color:var(--gris-txt)">Aucun signalement.</p>');
+}
+function renderSignalements() {
+  if (!sigPeutSignaler()) return '<div class="card"><p>Accès réservé.</p></div>';
+  const tete = '<div class="section-header"><h2><i class="ti ti-flag" aria-hidden="true"></i> Signalements</h2></div>';
+  if (!sigAdmin()) return tete + '<div id="sigForm">' + sigFormHtml() + '</div>';
+  sigCharger();
+  return tete + `<details style="margin-bottom:16px" ${sigBrouillon && (sigBrouillon.faits || sigBrouillon.motif || Object.keys(sigBrouillon.jsps).length) ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;padding:8px 0">+ Nouveau signalement</summary><div id="sigForm">${sigFormHtml()}</div></details><div id="sigSuivi">${sigSuiviHtml()}</div>`;
+}
+async function sigEnregistrer(id) {
+  const s = (sigListe || []).find(x => x.id === id), st = document.getElementById('sigStatut_' + id), su = document.getElementById('sigSuite_' + id);
+  if (!s || !st || !su) return;
+  const statut = st.value, suite = su.value;
+  try { await rhRpc('carnet_signalements_modifier', { p_id: id, p_statut: statut, p_suite: suite }); s.statut = statut; s.suite = suite; sigMajBadge(); showToast('Suivi enregistré'); }
+  catch (e) { alert('Non enregistré. ' + sigErreurTexte(e.message)); }
+}
+function sigModalPublier(id) {
+  if (!sigAdmin()) return;
+  const s = (sigListe || []).find(x => x.id === id); if (!s) return;
+  const types = s.motif === 'positif' ? ['Félicitations'] : ['Remarque', 'Réprimande', 'Avertissement', 'Mauvais comportement'];
+  openModal(`<h3><i class="ti ti-eye"></i> Montrer à la famille de ${escTexte(jspNom(s.jsp))}</h3>
+    <p style="font-size:13px">Relis le texte : retire les noms des autres jeunes et des animateurs. Le nom de la personne qui a signalé n'est pas ajouté. <b>Aucun e-mail n'est envoyé.</b></p>
+    <div class="form-group"><label>Type</label><select id="sigPubType">${types.map(t => `<option>${t}</option>`).join('')}</select></div>
+    <div class="form-group"><label>Texte vu par la famille</label><textarea id="sigPubTexte" rows="5">${escTexte(s.faits)}</textarea></div>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button><button class="btn-save" onclick="sigPublier('${s.id}')">Rendre visible</button></div>`);
+}
+function sigPublier(id) {
+  if (!sigAdmin()) return;
+  const s = (sigListe || []).find(x => x.id === id); if (!s || !DB.jsps.some(j => j.id == s.jsp)) return alert("La fiche de ce JSP n'existe plus.");
+  // Les écrans « Comportement » n'échappent pas le HTML : on retire les chevrons
+  const texte = document.getElementById('sigPubTexte').value.replace(/[<>]/g, '').trim();
+  if (!texte) return alert('Le texte est vide.');
+  if (!sigPublie(id)) {
+    DB.comportements.push({ id: nextId(DB.comportements), jspId: Number(s.jsp), date: sigDate(s), type: document.getElementById('sigPubType').value,
+      gravite: ({ important: 'serieuse', urgent: 'grave' })[s.gravite] || 'mineure', description: texte, signalementId: id });
+    saveData();
+  }
+  closeModal(); sigRafraichir(); showToast('Visible par la famille après synchronisation (voyant en haut)');
+}
+function sigDepublier(id) {
+  if (!sigPublie(id)) return false;
+  DB.comportements = DB.comportements.filter(c => c.signalementId !== id); saveData(); return true;
+}
+function sigRetirer(id) {
+  if (!sigAdmin() || !confirm("Retirer ce signalement de l'espace famille ? La famille a peut-être déjà pu le lire.")) return;
+  sigDepublier(id); sigRafraichir();
+}
+async function sigSupprimer(id) {
+  if (!sigAdmin() || !confirm("Supprimer définitivement ce signalement ? S'il est visible par la famille, il sera aussi retiré.")) return;
+  try { await rhRpc('carnet_signalements_supprimer', { p_id: id }); }
+  catch (e) { return alert('Non supprimé. ' + sigErreurTexte(e.message)); }
+  sigDepublier(id); sigListe = (sigListe || []).filter(x => x.id !== id); sigRafraichir();
+}
+
+// ── Tableau de bord et fiche JSP (admin) ──
+function sigCarteHtml() {
+  const n = (sigListe || []).filter(s => s.statut === 'nouveau'), urg = n.filter(s => s.gravite === 'urgent').length;
+  return (n.length ? `<div onclick="showSection('signalements')" style="cursor:pointer;padding:14px;margin:12px 0;background:${urg ? '#fef2f2' : '#fffbeb'};border:1px solid ${urg ? '#fecaca' : '#fde68a'};border-radius:10px"><b>🚩 ${n.length} nouveau(x) signalement(s)${urg ? ' dont ' + urg + ' urgent(s)' : ''}</b> · Ouvrir</div>` : '') + sigAlertesHtml();
+}
+function sigCarte() { if (!sigAdmin()) return ''; sigCharger(); return '<div id="sigCarte">' + sigCarteHtml() + '</div>'; }
+function sigFicheHtml(jspId) {
+  const l = (sigListe || []).filter(s => s.jsp == jspId);
+  if (!l.length) return sigErreur ? '' : '<p class="fj-vide">' + (sigListe ? 'Aucun signalement' : 'Chargement…') + '</p>';
+  return l.slice(0, 5).map(s => `<div class="fj-ligne"><span>${fmtDate(sigDate(s))}</span><span class="fj-l-txt"><b>${escTexte(SIG_MOTIFS[s.motif] || s.motif)}</b> : ${escTexte(s.faits)}</span><span class="badge badge-gris">${SIG_STATUTS[s.statut] || ''}</span></div>`).join('')
+    + `<button class="btn-cancel" onclick="closeModal();showSection('signalements')">Voir les signalements (${l.length})</button>`;
+}
+function blocSignalementsFiche(j) {
+  if (!sigAdmin()) return '';
+  sigCharger();
+  return `<div class="fj-bloc"><h4><i class="ti ti-flag" aria-hidden="true"></i> Signalements (interne)</h4><div id="sigFiche" data-jsp="${Number(j.id)}">${sigFicheHtml(j.id)}</div></div>`;
 }
 
 // ══════════════════════════════════════════
