@@ -1097,6 +1097,36 @@
   .ca-txt small::first-letter { text-transform: uppercase; }
   @media (prefers-reduced-motion: reduce) { .ca-gateau, .etat-pt.rouge, .recherche-fond.ouvert, .recherche-boite { animation: none !important; } }
 
+  /* ── Brief du jour (plein écran) ── */
+  .bj-fond { position: fixed; inset: 0; z-index: 9000; display: none; flex-direction: column; background: #0f2342; color: #fff; font-size: clamp(16px, 2.4vmin, 40px); }
+  .bj-fond.ouvert { display: flex; }
+  .bj-tete, .bj-pied { display: flex; align-items: center; gap: 12px; padding: 10px 18px; flex-wrap: wrap; }
+  .bj-tete { justify-content: space-between; border-bottom: 4px solid #c8102e; }
+  .bj-tete > span { font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; font-weight: 800; font-size: 2em; }
+  .bj-tete > div { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .bj-pied { justify-content: center; }
+  .bj-btn { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.3); border-radius: 10px; padding: 8px 16px; font: inherit; font-size: 15px; cursor: pointer; }
+  .bj-btn:disabled { opacity: .3; cursor: default; }
+  .bj-scene { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 4vw; }
+  .bj-contenu { width: 100%; max-width: 92vw; flex-shrink: 0; line-height: 1.35; }
+  .bj-couv { text-align: center; }
+  .bj-couv h1 { font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; font-size: 4.5em; line-height: 1; margin: .1em 0; color: #fff; }
+  .bj-cafe { font-size: 4.5em; }
+  .bj-jour { font-size: 1.8em; } .bj-jour::first-letter { text-transform: uppercase; }
+  .bj-evt, .bj-meteo { font-size: 1.35em; color: #cbd5e1; margin-top: .4em; }
+  .bj-message, .bj-anniv { font-size: 1.7em; text-align: center; margin-bottom: .6em; }
+  .bj-liste { list-style: none; margin: 0; padding: 0; font-size: 1.4em; }
+  .bj-liste li { padding: .45em .8em; margin-bottom: .35em; background: rgba(255,255,255,.08); border-left: 6px solid #c8102e; border-radius: 10px; }
+  .bj-table { width: 100%; border-collapse: collapse; font-size: 1.25em; }
+  .bj-table tr, .bj-table tr:nth-child(even), .bj-table tr:hover, .bj-table tbody tr td { background: transparent; color: #fff; }
+  .bj-table td { padding: .4em .6em; border-bottom: 1px solid rgba(255,255,255,.18); vertical-align: top; }
+  .bj-table span, .bj-obj div span { display: block; font-size: .78em; color: #cbd5e1; }
+  .bj-duree { white-space: nowrap; font-weight: 800; color: #facc15; }
+  .bj-obj { display: flex; gap: .8em; align-items: flex-start; font-size: 1.3em; padding: .5em .7em; margin-bottom: .4em; background: rgba(255,255,255,.08); border-radius: 12px; }
+  .bj-grade { flex-shrink: 0; font-weight: 800; font-size: .8em; padding: .25em .7em; border-radius: 8px; }
+  .bj-effectif { display: flex; flex-wrap: wrap; gap: 1em; justify-content: center; }
+  .bj-compte { min-width: 9em; text-align: center; padding: .8em 1em; background: rgba(255,255,255,.08); border-radius: 16px; }
+  .bj-compte b { display: block; font-size: 4em; line-height: 1; } .bj-compte span { display: block; font-size: 1.4em; font-weight: 700; } .bj-compte small { color: #cbd5e1; }
   /* ── Carte d'anniversaire du JSP ── */
   .anniv-bandeau { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 18px; padding: 14px 18px; border-radius: 16px; border: 0; cursor: pointer; text-align: left; font: inherit; color: #fff;
     background: linear-gradient(120deg, #0b1d3a, #1d4580 60%, #c62828); box-shadow: 0 10px 24px rgba(15,35,66,.25); }
@@ -2667,6 +2697,8 @@ function renderAnimSeance() {
     + '<button class="an-btn an-btn-icone" '+(i>=0&&i<dates.length-1?'':'disabled')+' onclick="window._animDate=\''+(dates[i+1]||'')+'\';showSection(\'animation\')" aria-label="Séance suivante"><i class="ti ti-chevron-right"></i></button>'
     + '</div>';
 
+  h += '<button class="an-btn an-btn-plein an-large" onclick="bjOuvrir(\''+date+'\')">☕ Brief du jour (plein écran)</button>';
+
   // Déroulé de la séance
   const s = a.seances[date];
   h += '<div class="card an-card"><div class="an-card-tete"><h3><i class="ti ti-list-check"></i> Déroulé de la séance</h3>'
@@ -2970,6 +3002,140 @@ function animEnregistrerSeance(date) {
     maj: new Date().toISOString(), auteur: currentUser.nom };
   saveData(); closeModal(); showToast('Déroulé enregistré');
   document.getElementById('content').innerHTML = renderAnimation();
+}
+
+// ══════════════════════════════════════════
+//  BRIEF DU JOUR — écrans plein écran pour le café des animateurs
+//  Affiché devant tout le monde : ni signalement, ni santé, ni RH, ni nom ou motif d'absence.
+//  Infos saisies : DB.animation.briefs = { "AAAA-MM-JJ": { message, qui, meteo } }
+// ══════════════════════════════════════════
+const BJ = { date: '', ecrans: [], idx: 0, veille: null };
+function bjInfos(date) { const a = getAnim(); return (a.briefs && a.briefs[date]) || { message: '', qui: '', meteo: '' }; }
+// Découpe en écrans équilibrés (évite une ligne seule sur le dernier)
+function bjDecouper(l, n) { const r = []; if (!l.length) return r; const t = Math.ceil(l.length / Math.ceil(l.length / n)); for (let i = 0; i < l.length; i += t) r.push(l.slice(i, i + t)); return r; }
+function bjListe(l) { return '<ul class="bj-liste">' + l.map(x => '<li>' + x + '</li>').join('') + '</ul>'; }
+function bjEcrans(date) {
+  const a = getAnim(), infos = bjInfos(date), items = animItemsDuJour(date), res = [];
+  const ajouter = (titre, ico, html) => res.push({ titre, ico, html });
+  const evts = (DB.planning || []).filter(p => p.date === date);
+  const jour = new Date(date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  ajouter('', '', '<div class="bj-couv"><div class="bj-cafe" aria-hidden="true">☕</div><h1>Brief du jour</h1><p class="bj-jour">' + escTexte(jour) + '</p>'
+    + evts.map(e => '<p class="bj-evt">' + escTexte(e.titre) + (e.lieu ? ' · ' + escTexte(e.lieu) : '') + '</p>').join('')
+    + (infos.meteo ? '<p class="bj-meteo">🌤️ ' + escTexte(infos.meteo) + '</p>' : '') + '</div>');
+  if (infos.message) ajouter('Le mot du chef', '📣', '<p class="bj-message">' + escTexte(infos.message).replace(/\n/g, '<br>') + '</p>');
+
+  const enr = a.seances[date];
+  const seance = (enr && (enr.deroule || []).length) ? enr : (animDerouleAuto(date) || enr || {});
+  const paquets = bjDecouper(seance.deroule || [], 6);
+  paquets.forEach((p, i) => ajouter('Déroulé' + (paquets.length > 1 ? ' (' + (i + 1) + '/' + paquets.length + ')' : ''), '🕘',
+    '<table class="bj-table"><tbody>' + p.map(r => '<tr><td class="bj-duree">' + escTexte(r.duree) + '</td><td><strong>' + escTexte(r.quoi) + '</strong><span>' + escTexte(r.comment) + '</span></td></tr>').join('') + '</tbody></table>'));
+
+  const qui = animLignes(infos.qui);
+  bjDecouper(qui, 8).forEach(p => ajouter('Qui anime quoi', '👨‍🚒', bjListe(p.map(escTexte))));
+
+  bjDecouper(items, 4).forEach(p => ajouter('Les objectifs du jour', '🎯', '<div class="bj-objectifs">' + p.map(it => {
+    const f = a.fiches[animCle(it.cycle, it.item)], g = ANNIV_GRADES[it.cycle.slice(-1)] || ANNIV_GRADES[1];
+    return '<div class="bj-obj"><span class="bj-grade" style="background:' + g.c + ';color:' + g.t + '">' + g.n + '</span><div><strong>' + escTexte(it.item) + '</strong>'
+      + (f && f.objectif ? '<span>' + escTexte(f.objectif) + '</span>' : '') + '</div></div>';
+  }).join('') + '</div>'));
+
+  // Effectif : des nombres seulement
+  const absents = new Set((DB.absences || []).filter(x => dateAbsenceNormalisee(x.date) === date && x.statut !== 'retard' && x.statut !== 'excuse_retard').map(x => String(x.jspId)));
+  const niveaux = {};
+  (DB.jsps || []).forEach(j => { const k = j.promotion || 'Autre'; niveaux[k] = niveaux[k] || { total: 0, abs: 0 }; niveaux[k].total++; if (absents.has(String(j.id))) niveaux[k].abs++; });
+  const cles = Object.keys(niveaux).sort();
+  if (cles.length) ajouter('Effectif attendu', '🧒', '<div class="bj-effectif">' + cles.map(k => '<div class="bj-compte"><b>' + (niveaux[k].total - niveaux[k].abs) + '</b><span>' + escTexte(k) + '</span><small>'
+    + (niveaux[k].abs ? niveaux[k].abs + ' absence(s) enregistrée(s)' : 'aucune absence enregistrée') + '</small></div>').join('') + '</div>');
+
+  const mat = String(seance.materiel || '').split(' · ').map(x => x.trim()).filter(Boolean);
+  bjDecouper(mat, 4).forEach(p => ajouter('Matériel à préparer', '🎒', bjListe(p.map(escTexte))));
+  const notes = String(seance.notes || '').trim();
+  if (notes) {
+    const phrases = notes.replace(/^Sécurité\s*:\s*/, '').split(/(?<=[.!?])\s+/).filter(Boolean);
+    bjDecouper(phrases, 5).forEach(p => ajouter(/^Sécurité/.test(notes) ? 'Sécurité' : 'À retenir', '⚠️', bjListe(p.map(escTexte))));
+  }
+
+  // Anniversaires de la semaine (prénoms) et prochaines dates
+  const debut = new Date(date + 'T00:00:00'), fin = new Date(debut); fin.setDate(fin.getDate() + 6);
+  const annivs = (DB.jsps || []).filter(j => { const x = annivCetteAnnee(j, debut) , y = annivCetteAnnee(j, fin); return [x, y].some(v => v && v.date >= debut && v.date <= fin); });
+  const suite = (DB.planning || []).filter(p => p.date > date).sort((x, y) => x.date.localeCompare(y.date)).slice(0, 4);
+  if (annivs.length || suite.length) ajouter('À venir', '📅',
+    (annivs.length ? '<p class="bj-anniv">🎂 Cette semaine : ' + annivs.map(j => escTexte(j.prenom)).join(', ') + '</p>' : '')
+    + bjListe(suite.map(p => '<strong>' + fmtDate(p.date) + '</strong> — ' + escTexte(p.titre))));
+
+  ajouter('', '', '<div class="bj-couv"><div class="bj-cafe" aria-hidden="true">🤝</div><h1>Tour de table</h1><p class="bj-jour">Des questions ? Qui prend quoi ?</p><p class="bj-evt">Bonne séance à tous !</p></div>');
+  return res;
+}
+
+function bjOuvrir(date) {
+  let fond = document.getElementById('bjFond');
+  if (!fond) { fond = document.createElement('div'); fond.id = 'bjFond'; fond.className = 'bj-fond'; document.body.appendChild(fond); }
+  BJ.date = date; BJ.ecrans = bjEcrans(date); BJ.idx = 0;
+  fond.setAttribute('role', 'dialog'); fond.setAttribute('aria-label', 'Brief du jour');
+  fond.innerHTML = '<div class="bj-tete"><span id="bjTitre"></span><div>'
+    + (animPeutModifier() ? '<button class="bj-btn" onclick="bjPreparer()"><i class="ti ti-pencil"></i> Préparer</button>' : '')
+    + '<button class="bj-btn" onclick="bjPleinEcran()"><i class="ti ti-maximize"></i> Plein écran</button>'
+    + '<button class="bj-btn" onclick="bjFermer()"><i class="ti ti-x"></i> Fermer</button></div></div>'
+    + '<div class="bj-scene" id="bjScene"><div class="bj-contenu" id="bjContenu"></div></div>'
+    + '<div class="bj-pied"><button class="bj-btn" id="bjPrec" onclick="bjAller(-1)" aria-label="Écran précédent"><i class="ti ti-chevron-left"></i></button><span id="bjNum"></span>'
+    + '<button class="bj-btn" id="bjSuiv" onclick="bjAller(1)" aria-label="Écran suivant"><i class="ti ti-chevron-right"></i></button></div>';
+  fond.classList.add('ouvert');
+  const sc = document.getElementById('bjScene'); let x0 = null;
+  sc.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  sc.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) bjAller(dx < 0 ? 1 : -1); });
+  document.addEventListener('keydown', bjTouche);
+  window.addEventListener('resize', bjAjuster);
+  document.addEventListener('fullscreenchange', bjAjuster);
+  bjAfficher(); bjPleinEcran(); bjGarderAllume();
+}
+function bjAfficher() {
+  const e = BJ.ecrans[BJ.idx];
+  document.getElementById('bjTitre').textContent = e.titre ? e.ico + ' ' + e.titre : '';
+  document.getElementById('bjContenu').innerHTML = e.html;
+  document.getElementById('bjNum').textContent = (BJ.idx + 1) + ' / ' + BJ.ecrans.length;
+  document.getElementById('bjPrec').disabled = BJ.idx === 0;
+  document.getElementById('bjSuiv').disabled = BJ.idx === BJ.ecrans.length - 1;
+  bjAjuster();
+}
+// Réduit l'écran s'il dépasse, pour ne jamais avoir à faire défiler
+function bjAjuster() {
+  const sc = document.getElementById('bjScene'), c = document.getElementById('bjContenu');
+  if (!sc || !c) return;
+  c.style.transform = 'none';
+  const k = Math.min(1, (sc.clientHeight - 16) / c.offsetHeight);
+  if (k < 1 && k > 0) c.style.transform = 'scale(' + k + ')';
+}
+function bjAller(n) { const i = Math.min(BJ.ecrans.length - 1, Math.max(0, BJ.idx + n)); if (i !== BJ.idx) { BJ.idx = i; bjAfficher(); } }
+function bjTouche(e) {
+  if (document.querySelector('.modal-bg:not(.hidden)')) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); bjAller(1); }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); bjAller(-1); }
+  else if (e.key === 'Escape') bjFermer();
+}
+function bjPleinEcran() { const f = document.getElementById('bjFond'); if (f && f.requestFullscreen && !document.fullscreenElement) f.requestFullscreen().catch(() => {}); }
+async function bjGarderAllume() { try { if (navigator.wakeLock) BJ.veille = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function bjFermer() {
+  const f = document.getElementById('bjFond'); if (f) { f.classList.remove('ouvert'); f.innerHTML = ''; }
+  document.removeEventListener('keydown', bjTouche);
+  window.removeEventListener('resize', bjAjuster);
+  document.removeEventListener('fullscreenchange', bjAjuster);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (BJ.veille) { BJ.veille.release().catch(() => {}); BJ.veille = null; }
+}
+function bjPreparer() {
+  const date = BJ.date, i = bjInfos(date); bjFermer();
+  openModalWide('<div class="an-modal"><h3>Préparer le brief du ' + fmtDate(date) + '</h3>'
+    + '<p class="an-muted an-small">Ces textes seront affichés à l\'écran : rien de personnel sur un jeune.</p>'
+    + '<label class="an-label">Le mot du chef</label><textarea id="bj-message" class="an-textarea" rows="3">' + escTexte(i.message) + '</textarea>'
+    + '<label class="an-label">Qui anime quoi <span class="an-muted">(une ligne par atelier)</span></label><textarea id="bj-qui" class="an-textarea" rows="5">' + escTexte(i.qui) + '</textarea>'
+    + '<label class="an-label">Météo</label><textarea id="bj-meteo" class="an-textarea" rows="1">' + escTexte(i.meteo) + '</textarea>'
+    + '<div class="an-actions an-actions-bas"><button class="an-btn" onclick="closeModal()">Annuler</button><button class="an-btn an-btn-plein" onclick="bjEnregistrer(\'' + date + '\')">Enregistrer et afficher</button></div></div>');
+}
+function bjEnregistrer(date) {
+  const a = getAnim(); if (!a.briefs) a.briefs = {};
+  const v = id => document.getElementById(id).value.trim();
+  a.briefs[date] = { message: v('bj-message'), qui: v('bj-qui'), meteo: v('bj-meteo'), maj: new Date().toISOString(), auteur: currentUser.nom };
+  saveData(); closeModal(); showToast('Brief enregistré'); bjOuvrir(date);
 }
 
 // ══════════════════════════════════════════
