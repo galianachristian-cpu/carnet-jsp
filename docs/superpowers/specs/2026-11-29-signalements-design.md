@@ -54,4 +54,4 @@ Pour ranger les signalements, deux choix : dans les données du carnet (pas de s
 Mise en page, noms des fonctions et des colonnes, tests (avec des données fictives).
 
 ## État au 29/11/2026
-Validé et développé (branche locale `signalements`). Tests : 22 sur le script (base locale), 21 en navigateur (fausse base), données fictives. **Pas encore en ligne** (accès en écriture au dépôt refusé dans la session) et **script Supabase pas encore exécuté**.
+Validé et développé. Tests : 22 sur le script (base locale), 21 en navigateur (fausse base), données fictives. Le script `sql/2026-11-29_signalements.sql` doit être exécuté à la main dans Supabase avant usage.
