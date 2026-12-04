@@ -4687,6 +4687,9 @@ function renderPassagesGrade() {
     ${concernes.length ? `<table style="width:100%;border-collapse:collapse"><tbody>${concernes.map(ligne).join('')}</tbody></table>` : '<p class="an-muted">Aucun JSP 1 à JSP 3 dans la liste.</p>'}
     ${jsp4.length ? `<p class="an-small an-muted" style="margin-top:10px">JSP 4 (pas de grade supérieur, fin de cycle avec le brevet) : ${jsp4.map(j => e(j.prenom + ' ' + j.nom)).join(', ')}</p>` : ''}
   </div>
+  ${S.applique && (S.reportes || []).length ? `<div class="card" style="margin-bottom:14px;border-left:4px solid var(--orange)"><b>Absents le soir de la cérémonie : ${(S.reportes || []).map(id => { const j = (DB.jsps || []).find(x => String(x.id) === String(id)); return j ? e(j.prenom + ' ' + j.nom) : ''; }).filter(Boolean).join(', ')}</b>
+    <p class="an-small an-muted" style="margin:6px 0 10px">Ils gardent leur grade actuel. Quand ils auront reçu leur grade, clique ci-dessous : ils passeront et verront leur carte de félicitations.</p>
+    <button class="btn-save" onclick="gradeAppliquer()"><i class="ti ti-award"></i> Remettre le grade aux absents</button></div>` : ''}
   ${S.applique ? `<div style="display:flex;justify-content:flex-end"><button class="btn-cancel" onclick="gradeAnnuler()"><i class="ti ti-arrow-back-up"></i> Annuler l'application (remettre les anciens grades)</button></div>`
     : `<div style="display:flex;justify-content:flex-end"><button class="btn-save" ${nb.attente ? 'disabled title="Décide d\'abord pour chaque JSP"' : ''} onclick="gradeAppliquer()"><i class="ti ti-award"></i> Appliquer les passages</button></div>`}`;
 }
@@ -4764,12 +4767,30 @@ function gradeTousPassent() {
   (DB.jsps || []).forEach(j => { const n = gradeNum(j.promotion); if (n >= 1 && n <= 3 && !S.decisions[j.id]) S.decisions[j.id] = 'passe'; });
   saveData(); showSection('passages-grade');
 }
+// JSP absents (même excusés) le soir de la cérémonie, d'après l'appel : ils ne peuvent pas recevoir leur grade ce soir-là
+function gradeAbsentsSoir(S) {
+  const ids = new Set();
+  if (!S.date) return ids;
+  (DB.absences || []).forEach(a => {
+    if (dateAbsenceNormalisee(a.date) !== S.date) return;
+    if (a.statut === 'retard' || a.statut === 'excuse_retard') return;
+    ids.add(String(a.jspId));
+  });
+  return ids;
+}
+// Appelée deux fois au plus : le soir (sans les absents), puis plus tard pour les absents mis de côté (S.reportes)
 function gradeAppliquer() {
-  const S = gradeSession(); if (S.applique) return;
-  const passe = (DB.jsps || []).filter(j => S.decisions[j.id] === 'passe' && gradeNum(j.promotion) >= 1 && gradeNum(j.promotion) <= 3);
+  const S = gradeSession(), suite = !!(S.applique && (S.reportes || []).length);
+  if (S.applique && !suite) return;
+  let passe = (DB.jsps || []).filter(j => S.decisions[j.id] === 'passe' && gradeNum(j.promotion) >= 1 && gradeNum(j.promotion) <= 3);
   const red = (DB.jsps || []).filter(j => S.decisions[j.id] === 'redouble');
-  if (!confirm(`Appliquer les passages de grade ?\n\n${passe.length} JSP passent au grade supérieur, ${red.length} redoublent.\nLes grades sont mis à jour, les grades remis sortent du stock habillement, les anciens grades y reviennent et les cartes de félicitations apparaissent dans le Carnet des JSP qui passent.`)) return;
-  S.resultat = {}; S.habAvant = {}; S.mvtIds = [];
+  let absents = [];
+  if (suite) passe = passe.filter(j => S.reportes.map(String).includes(String(j.id)));
+  else { const ab = gradeAbsentsSoir(S); absents = passe.filter(j => ab.has(String(j.id))); passe = passe.filter(j => !ab.has(String(j.id))); }
+  const txtAbs = absents.length ? `\n\nAbsents ce soir, ils gardent leur grade pour l'instant : ${absents.map(j => j.prenom).join(', ')}. Tu pourras leur remettre plus tard.`
+    : suite ? '' : `\n\nAucune absence trouvée pour ce soir. Si l'appel est fait, clique d'abord sur « Synchroniser avec l'appli d'appel » (tableau de bord).`;
+  if (!confirm(`Appliquer les passages de grade ?\n\n${passe.length} JSP passent au grade supérieur${suite ? '' : ', ' + red.length + ' redoublent'}.\nLes grades sont mis à jour, les grades remis sortent du stock habillement, les anciens grades y reviennent et les cartes de félicitations apparaissent dans le Carnet des JSP qui passent.${txtAbs}`)) return;
+  if (!suite) { S.resultat = {}; S.habAvant = {}; S.mvtIds = []; }
   const remis = {}, recup = {};
   if (!DB.habillement) DB.habillement = [];
   if (!DB.mouvementsHabillement) DB.mouvementsHabillement = [];
@@ -4793,10 +4814,11 @@ function gradeAppliquer() {
   });
   // Grades remis : retirés du stock habillement
   // (on ne retire que ce qui était réellement en stock, pour pouvoir le remettre à l'identique en cas d'annulation)
-  S.stockRetire = {}; S.stockRecupere = recup;
-  Object.entries(recup).forEach(([g, n]) => incrementStockQte('grade', g, n));
-  Object.entries(remis).forEach(([g, n]) => { const pris = Math.min(n, getStockQte('grade', g).qte); if (pris) { incrementStockQte('grade', g, -pris); S.stockRetire[g] = pris; } });
-  S.applique = true; S.appliqueLe = new Date().toISOString();
+  if (!suite) { S.stockRetire = {}; S.stockRecupere = {}; }
+  Object.entries(recup).forEach(([g, n]) => { incrementStockQte('grade', g, n); S.stockRecupere[g] = (S.stockRecupere[g] || 0) + n; });
+  Object.entries(remis).forEach(([g, n]) => { const pris = Math.min(n, getStockQte('grade', g).qte); if (pris) { incrementStockQte('grade', g, -pris); S.stockRetire[g] = (S.stockRetire[g] || 0) + pris; } });
+  S.reportes = absents.map(j => j.id);
+  S.applique = true; if (!suite) S.appliqueLe = new Date().toISOString();
   saveData(); showSection('passages-grade'); showToast('Passages de grade appliqués 🎉');
 }
 function gradeAnnuler() {
@@ -4812,7 +4834,7 @@ function gradeAnnuler() {
   Object.entries(S.habAvant || {}).forEach(([id, g]) => { const h = (DB.habillement || []).find(x => String(x.jspId) === String(id)); if (h) h.gradePorte = g; });
   if (S.habCrees) DB.habillement = (DB.habillement || []).filter(h => !S.habCrees.includes(h.jspId));
   if (S.mvtIds && DB.mouvementsHabillement) DB.mouvementsHabillement = DB.mouvementsHabillement.filter(m => !S.mvtIds.includes(m.id));
-  S.applique = false; delete S.appliqueLe; delete S.resultat; delete S.stockRetire; delete S.stockRecupere; delete S.habAvant; delete S.mvtIds; delete S.habCrees;
+  S.applique = false; delete S.reportes; delete S.appliqueLe; delete S.resultat; delete S.stockRetire; delete S.stockRecupere; delete S.habAvant; delete S.mvtIds; delete S.habCrees;
   saveData(); showSection('passages-grade'); showToast('Passages annulés, anciens grades remis');
 }
 
