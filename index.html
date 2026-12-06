@@ -4732,7 +4732,7 @@ function renderPassagesGrade() {
     <p class="an-small an-muted" style="margin:6px 0 10px">Ils gardent leur grade actuel. Quand ils auront reçu leur grade, clique ci-dessous : ils passeront et verront leur carte de félicitations.</p>
     <button class="btn-save" onclick="gradeAppliquer()"><i class="ti ti-award"></i> Remettre le grade aux absents</button></div>` : ''}
   ${S.applique ? `<div style="display:flex;justify-content:flex-end"><button class="btn-cancel" onclick="gradeAnnuler()"><i class="ti ti-arrow-back-up"></i> Annuler l'application (remettre les anciens grades)</button></div>`
-    : `<div style="display:flex;justify-content:flex-end"><button class="btn-save" ${nb.attente ? 'disabled title="Décide d\'abord pour chaque JSP"' : ''} onclick="gradeAppliquer()"><i class="ti ti-award"></i> Appliquer les passages</button></div>`}`;
+    : `<div style="display:flex;justify-content:flex-end"><button class="btn-save" ${nb.attente ? 'style="opacity:.55"' : ''} onclick="gradeAppliquer()"><i class="ti ti-award"></i> Appliquer les passages</button></div>`}`;
 }
 // Grades à remettre pour la cérémonie (décisions « passe » pas encore appliquées) : { 'JSP 2': n, ... }
 function gradeBesoins(annee) {
@@ -4823,6 +4823,10 @@ function gradeAbsentsSoir(S) {
 function gradeAppliquer() {
   const S = gradeSession(), suite = !!(S.applique && (S.reportes || []).length);
   if (S.applique && !suite) return;
+  if (!suite) {
+    const attente = (DB.jsps || []).filter(j => gradeNum(j.promotion) >= 1 && gradeNum(j.promotion) <= 3 && !S.decisions[j.id]).length;
+    if (attente) { showToast('Il reste ' + attente + ' JSP à décider : choisis « Passe » ou « Redouble » pour chacun (ou « Les autres Passe »)', true); return; }
+  }
   let passe = (DB.jsps || []).filter(j => S.decisions[j.id] === 'passe' && gradeNum(j.promotion) >= 1 && gradeNum(j.promotion) <= 3);
   const red = (DB.jsps || []).filter(j => S.decisions[j.id] === 'redouble');
   let absents = [];
