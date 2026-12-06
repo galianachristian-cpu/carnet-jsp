@@ -3083,7 +3083,8 @@ function bjEcrans(date) {
   // Effectif : des nombres seulement
   const absents = new Set((DB.absences || []).filter(x => dateAbsenceNormalisee(x.date) === date && x.statut !== 'retard' && x.statut !== 'excuse_retard').map(x => String(x.jspId)));
   const niveaux = {};
-  (DB.jsps || []).forEach(j => { const k = j.promotion || 'Autre'; niveaux[k] = niveaux[k] || { total: 0, abs: 0 }; niveaux[k].total++; if (absents.has(String(j.id))) niveaux[k].abs++; });
+  // Un JSP dont la date d'engagement est dans le futur n'est pas encore entré : il ne compte pas dans l'effectif
+  (DB.jsps || []).filter(j => !(j.dateEngagement && j.dateEngagement > date)).forEach(j => { const k = j.promotion || 'Autre'; niveaux[k] = niveaux[k] || { total: 0, abs: 0 }; niveaux[k].total++; if (absents.has(String(j.id))) niveaux[k].abs++; });
   const cles = Object.keys(niveaux).sort();
   if (cles.length) ajouter('Effectif attendu', '🧒', '<div class="bj-effectif">' + cles.map(k => '<div class="bj-compte"><b>' + (niveaux[k].total - niveaux[k].abs) + '</b><span>' + escTexte(k) + '</span><small>'
     + (niveaux[k].abs ? niveaux[k].abs + ' absence(s) enregistrée(s)' : 'aucune absence enregistrée') + '</small></div>').join('') + '</div>');
