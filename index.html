@@ -3115,6 +3115,7 @@ function bjOuvrir(date) {
   fond.setAttribute('role', 'dialog'); fond.setAttribute('aria-label', 'Brief du jour');
   fond.innerHTML = '<div class="bj-tete"><span id="bjTitre"></span><div>'
     + (animPeutModifier() ? '<button class="bj-btn" onclick="bjPreparer()"><i class="ti ti-pencil"></i> Préparer</button>' : '')
+    + '<button class="bj-btn" onclick="bjImprimer()"><i class="ti ti-printer"></i> Imprimer</button>'
     + '<button class="bj-btn" onclick="bjPleinEcran()"><i class="ti ti-maximize"></i> Plein écran</button>'
     + '<button class="bj-btn" onclick="bjFermer()"><i class="ti ti-x"></i> Fermer</button></div></div>'
     + '<div class="bj-scene" id="bjScene"><div class="bj-contenu" id="bjContenu"></div></div>'
@@ -3162,6 +3163,45 @@ function bjFermer() {
   document.removeEventListener('fullscreenchange', bjAjuster);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (BJ.veille) { BJ.veille.release().catch(() => {}); BJ.veille = null; }
+}
+// Impression : mêmes informations que l'écran, sur une feuille A4 blanche (rien de plus que ce qui est affiché devant tout le monde)
+function bjImprimer() {
+  if (!BJ.ecrans.length) return;
+  const date = BJ.date, infos = bjInfos(date);
+  const jour = new Date(date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const evts = (DB.planning || []).filter(p => p.date === date);
+  const sections = [];
+  BJ.ecrans.forEach(e => {
+    if (!e.titre) return;
+    const base = e.titre.replace(/\s*\(\d+\/\d+\)$/, '');
+    const dernier = sections[sections.length - 1];
+    if (dernier && dernier.base === base) dernier.html += e.html;
+    else sections.push({ base, ico: e.ico, html: e.html });
+  });
+  const w = window.open('', '_blank');
+  if (!w) { showToast('Autorise les fenêtres pop-up pour imprimer', true); return; }
+  w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Brief du jour ' + escTexte(date) + '</title><style>'
+    + '@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + 'body{font-family:Barlow,Arial,sans-serif;font-size:12px;line-height:1.35;color:#1f2937;margin:0}'
+    + '.tete{border-bottom:4px solid #c8102e;padding-bottom:6px;margin-bottom:10px}.tete h1{font-size:24px;margin:0;color:#0f2342}'
+    + '.tete p{margin:2px 0;color:#475569}.tete .j::first-letter{text-transform:uppercase}'
+    + 'h2{font-size:14px;margin:12px 0 5px;padding:3px 8px;background:#0f2342;color:#fff;border-radius:4px;break-after:avoid}'
+    + 'section{break-inside:avoid}'
+    + '.bj-message,.bj-anniv{font-size:13px;margin:4px 0;white-space:normal}'
+    + '.bj-liste{list-style:none;margin:0;padding:0}.bj-liste li{padding:3px 8px;margin-bottom:3px;border-left:4px solid #c8102e;background:#f1f5f9}'
+    + '.bj-table{width:100%;border-collapse:collapse}.bj-table td{padding:3px 6px;border-bottom:1px solid #d1d5db;vertical-align:top;background:none;color:#1f2937}'
+    + '.bj-table span,.bj-obj div span{display:block;font-size:11px;color:#475569}.bj-duree{white-space:nowrap;font-weight:800;color:#0f2342;width:62px}'
+    + '.bj-obj{display:flex;gap:8px;align-items:flex-start;padding:3px 6px;margin-bottom:3px;background:#f1f5f9;border-radius:4px;break-inside:avoid}'
+    + '.bj-grade{flex-shrink:0;font-weight:800;font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid #cbd5e1}'
+    + '.bj-effectif{display:flex;flex-wrap:wrap;gap:8px}.bj-compte{min-width:110px;text-align:center;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px}'
+    + '.bj-compte b{display:block;font-size:26px;line-height:1.1}.bj-compte span{display:block;font-weight:700}.bj-compte small{color:#475569}'
+    + '</style></head><body>'
+    + '<div class="tete"><h1>☕ Brief du jour</h1><p class="j">' + escTexte(jour) + '</p>'
+    + evts.map(e => '<p>' + escTexte(e.titre) + (e.lieu ? ' · ' + escTexte(e.lieu) : '') + '</p>').join('')
+    + (infos.meteo ? '<p>🌤️ ' + escTexte(infos.meteo) + '</p>' : '') + '</div>'
+    + sections.map(x => '<section><h2>' + x.ico + ' ' + escTexte(x.base) + '</h2>' + x.html + '</section>').join('')
+    + '<script>window.onload=function(){window.print();}<\/script></body></html>');
+  w.document.close();
 }
 function bjPreparer() {
   const date = BJ.date, i = bjInfos(date); bjFermer();
