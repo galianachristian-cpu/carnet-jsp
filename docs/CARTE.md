@@ -2,7 +2,7 @@
 
 _Générée par `node outils/carte.cjs`, ne pas modifier à la main. Numéros de ligne : début de chaque section._
 
-# index.html : 86 sections, 1063 fonctions
+# index.html : 86 sections, 1064 fonctions
 
 ## Début du fichier (HTML et CSS) · ligne 1
 - HEADER
@@ -92,21 +92,21 @@ Fonctions : `getAnim`, `animCle`, `animPeutModifier`, `animInjecterFichesDepart`
 
 ## BRIEF DU JOUR — écrans plein écran pour le café des animateurs · ligne 3049
 
-Fonctions : `bjInfos`, `bjDecouper`, `bjListe`, `bjEcrans`, `ajouter`, `bjOuvrir`, `bjAfficher`, `bjAjuster`, `bjAller`, `bjTouche`, `bjPleinEcran`, `bjGarderAllume`, `bjFermer`, `bjPreparer`, `bjEnregistrer`, `v`
+Fonctions : `bjInfos`, `bjDecouper`, `bjListe`, `bjEcrans`, `ajouter`, `bjOuvrir`, `bjAfficher`, `bjAjuster`, `bjAller`, `bjTouche`, `bjPleinEcran`, `bjGarderAllume`, `bjFermer`, `bjImprimer`, `bjPreparer`, `bjEnregistrer`, `v`
 
-## QUIZ TABLETTE (plein écran, façon Kahoot) · ligne 3183
+## QUIZ TABLETTE (plein écran, façon Kahoot) · ligne 3223
 
 Fonctions : `animLancerQuizFiche`, `animLancerQuizSeance`, `aqEl`, `aqOuvrir`, `aqFermer`, `aqBarre`, `aqAccueil`, `aqNbEquipes`, `aqRendreNoms`, `aqDemarrer`, `aqBip`, `aqQuestion`, `aqDessinerTimer`, `aqChoix`, `aqCocher`, `aqReveler`, `aqSuite`, `aqClassement`, `aqFin`, `marche`
 
-## HYROX CASERNE — saisie des résultats par séance + progression par JSP · ligne 3337
+## HYROX CASERNE — saisie des résultats par séance + progression par JSP · ligne 3377
 
 Fonctions : `hyRep`, `hyNivDe`, `hyPastille`, `hyIdNorm`, `hyEstInvite`, `hyInvites`, `hyNomJsp`, `hyData`, `hyLigne`, `hySauverPlusTard`, `hyPromo`, `hyEnSecondes`, `hyFormat`, `renderAnimHyrox`, `ligne`, `hyRafraichir`, `hyCycleNiv`, `hyChoisirBinome`, `hyPartenaire`, `hyAjouterInvite`, `hySupprimerInvite`, `hyMaj`, `hyDepart`, `hyArrivee`, `hyProgression`
 
-## SUIVI HYROX (section du menu) — progression, grades et étoiles par JSP · ligne 3589
+## SUIVI HYROX (section du menu) — progression, grades et étoiles par JSP · ligne 3629
 
 Fonctions : `hyHistorique`, `hyNiveauMoyen`, `hyGrade`, `niv`, `hyGalons`, `renderHyroxSection`, `hyFicheJsp`, `hyEtoile`, `hyCoche`
 
-## COURSE (endurance 2 000 m du brevet) · ligne 3712
+## COURSE (endurance 2 000 m du brevet) · ligne 3752
 - Saisie
 - Suivi
 - Tableau (comme la feuille « temps »)
@@ -117,95 +117,95 @@ Fonctions : `hyHistorique`, `hyNiveauMoyen`, `hyGrade`, `niv`, `hyGalons`, `rend
 
 Fonctions : `getCourse`, `crSauverPlusTard`, `crEnSecondes`, `crFormat`, `crAllure`, `crDates`, `crJspsTries`, `crHistorique`, `crRafraichir`, `crEcartObjectif`, `renderCourse`, `t`, `renderCourseSaisie`, `crNouvelleSeance`, `crMajDistance`, `crMajTemps`, `crSupprimerSeance`, `crDepart`, `crDemarrerChrono`, `crArreterChrono`, `crArrivee`, `crLancerTicker`, `renderCourseSuivi`, `crMajObjectif`, `renderCourseTableau`, `crAvatar`, `crPodiumHTML`, `renderCoursePodium`, `garde`, `chip`, `crFicheJsp`, `crGraphique`, `renderParentCourse`, `crNorm`, `crTrouverJsp`, `crImporter`, `crImportAnalyser`, `crImportApercu`, `opts`, `crImportEnregistrer`, `showSection`
 
-## HELPERS · ligne 4158
+## HELPERS · ligne 4198
 
 Fonctions : `fmtDate`, `jspNom`, `jspOptions`, `noteColor`, `noteDots`, `libelleTypePlanning`, `planningTypeBadge`, `joursAvant`, `texteRebours`, `evtFeuillet`, `promoClasse`, `promoBadge`, `banniereAccueil`
 
-## FICHE JSP EN UN CLIC (admin) · ligne 4226
+## FICHE JSP EN UN CLIC (admin) · ligne 4266
 
 Fonctions : `ficheJSP`, `sur20`, `tel`
 
-## MENU DU BAS (téléphone) · ligne 4284
+## MENU DU BAS (téléphone) · ligne 4324
 
 Fonctions : `majNavBas`, `ouvrirMenuMobile`, `fermerMenuMobile`
 
-## ÉTAT D'UN JSP (pastille du trombinoscope) · ligne 4309
+## ÉTAT D'UN JSP (pastille du trombinoscope) · ligne 4349
 
 Fonctions : `etatJSP`, `pastilleEtat`
 
-## ANNIVERSAIRES (tableau de bord) · ligne 4336
+## ANNIVERSAIRES (tableau de bord) · ligne 4376
 
 Fonctions : `carteAnniversaires`, `quand`, `anniversairesFamillesActifs`, `basculerAnniversairesFamilles`, `carteAnniversairesFamille`, `quand`, `av`
 
-## CARTE D'ANNIVERSAIRE DU JSP (le jour J, sur son propre Carnet) · ligne 4388
+## CARTE D'ANNIVERSAIRE DU JSP (le jour J, sur son propre Carnet) · ligne 4428
 
-## Jour d'anniversaire cette année (29 février → 28 février les années non bissextiles) · ligne 4391
+## Jour d'anniversaire cette année (29 février → 28 février les années non bissextiles) · ligne 4431
 
 Fonctions : `annivCetteAnnee`, `estAnniversaireAujourdhui`, `annivDessiner`, `ls`, `rr`, `rnd`, `annivOuvrirCarte`, `annivFermerCarte`, `annivTelecharger`, `annivPartager`, `banniereAnniversaireJSP`
 
-## CANDIDATS AU BREVET · ligne 4515
+## CANDIDATS AU BREVET · ligne 4555
 
 Fonctions : `brevetAnnee`, `brevetAge`, `brevetPassagePrevu`, `brevetPresente`, `brevetCandidat`, `brevetPresenter`, `brevetEtapes`, `brevetAnneau`, `brevetPastille`, `brevetMarquer`, `carteBrevet`, `blocBrevetJSP`, `brevetAccueilSpecial`
 
-## PASSAGES DE GRADE (soirée coquillage) · ligne 4600
+## PASSAGES DE GRADE (soirée coquillage) · ligne 4640
 - Carte « Félicitations, tu passes JSP n »
 
 Fonctions : `gradeNum`, `getPassagesGrade`, `gradeAnnee`, `gradeSession`, `coquillagePlanning`, `net`, `gradeDateDepuisPlanning`, `renderPassagesGrade`, `dejaPasse`, `ligne`, `gradeBesoins`, `gradePorteJSP`, `gradeRecuperables`, `gradeCarteStock`, `gradeCommander`, `gradeDecider`, `gradeTousPassent`, `gradeAbsentsSoir`, `gradeAppliquer`, `gradeAnnuler`, `gradeDessiner`, `ls`, `rr`, `pastille`, `gradeOuvrirCarte`, `banniereGradeJSP`, `gradeImprimerRemise`, `coul`, `pastille`, `gradeImprimerCartes`
 
-## CARTES DE FÉLICITATIONS (brevet, podium, cross…) · ligne 4993
+## CARTES DE FÉLICITATIONS (brevet, podium, cross…) · ligne 5033
 
 Fonctions : `carteAuto`, `modalFeliciter`, `felicMotif`, `felicLire`, `felicApercu`, `felicEnregistrer`, `felicSupprimer`, `felicDessiner`, `ls`, `rr`, `ajuste`, `rnd`, `felicAfficher`, `felicOuvrir`, `banniereFelicJSP`
 
-## SUIVI DU CURSUS (check-list par JSP : rien oublier de JSP 1 à JSP 4) · ligne 5128
+## SUIVI DU CURSUS (check-list par JSP : rien oublier de JSP 1 à JSP 4) · ligne 5168
 
 Fonctions : `getCursus`, `cursusItemsJSP`, `etapesJSP`, `etapeCourt`, `etapeChip`, `etapeBasculer`, `etapesRafraichir`, `dateCoquillage`, `carteEtapes`, `blocEtapesFiche`, `cursusCompetences`, `cursusAPS`, `cursusEtat`, `renderCursus`, `nb`, `pastille`, `cellEtapes`, `cellItem`, `ligne`, `cursusMaj`, `cursusModalItems`, `cursusDessinerItems`, `cursusBrouillonType`, `cursusBrouillonGrade`, `cursusEnregistrerItems`
 
-## FICHES RH ET DOCUMENTS (une fiche par JSP) · ligne 5347
+## FICHES RH ET DOCUMENTS (une fiche par JSP) · ligne 5387
 - Ajout d'un document (photo ou PDF)
 
 Fonctions : `peutFicheRH`, `rhTypeLabel`, `rhErreurTexte`, `rhRpc`, `rhCharger`, `ouvrirFicheRH`, `renderFicheRH`, `rhDocsJSP`, `rhAttendues`, `rhHtml`, `champ`, `rhChoisirFichier`, `rhLireBase64`, `rhAlleger`, `rhEnvoyer`, `rhOuvrir`, `rhChangerType`, `rhSupprimer`, `rhImprimer`, `lig`, `candidaturePrecocher`
 
-## RECHERCHE RAPIDE (admin) : JSP et rubriques · ligne 5570
+## RECHERCHE RAPIDE (admin) : JSP et rubriques · ligne 5610
 
 Fonctions : `sansAccents`, `ouvrirRecherche`, `fermerRecherche`, `afficherResultatsRecherche`, `ok`
 
-## ASSIDUITÉ DE LA SAISON (tableau de bord) · ligne 5621
+## ASSIDUITÉ DE LA SAISON (tableau de bord) · ligne 5661
 
 Fonctions : `statsAssiduite`, `concerne`, `carteAssiduite`, `pc`, `assidTip`
 
-## SAUVEGARDES (copies datées sur l'appareil + fichier) · ligne 5674
+## SAUVEGARDES (copies datées sur l'appareil + fichier) · ligne 5714
 
 Fonctions : `sauvDB`, `sauvOp`, `copieSansMotsDePasse`, `sauvegardeAuto`, `fmtTaille`, `fmtQuand`, `afficherSauvegardes`, `telechargerSauvegarde`, `restaurerCopie`, `restaurerDepuisFichier`, `restaurerDonnees`
 
-## DOCUMENTS DE LA SAISON (suivi des pièces par JSP) · ligne 5756
+## DOCUMENTS DE LA SAISON (suivi des pièces par JSP) · ligne 5796
 
 Fonctions : `docsSaison`, `docsManquants`, `carteDocuments`, `modalDocuments`, `cocherDocument`, `prevenirFamilleDocuments`, `blocDocumentsFiche`
 
-## EXPORT AGENDA (.ics) — Google Agenda, iPhone, Outlook · ligne 5824
+## EXPORT AGENDA (.ics) — Google Agenda, iPhone, Outlook · ligne 5864
 
 Fonctions : `exporterAgenda`, `esc`, `jourSuivant`, `hash`, `plier`
 
-## PRÉSENCE D'UN JSP (séances de formation passées de la saison) · ligne 5854
+## PRÉSENCE D'UN JSP (séances de formation passées de la saison) · ligne 5894
 
 Fonctions : `presenceJSP`, `absentLe`
 
-## ACCUEIL PARENT : « Ce mois-ci » et « À faire » · ligne 5867
+## ACCUEIL PARENT : « Ce mois-ci » et « À faire » · ligne 5907
 
 Fonctions : `carteMoisParent`, `tuile`
 
-## MODÈLES DE MESSAGES (carnet de liaison) · ligne 5906
+## MODÈLES DE MESSAGES (carnet de liaison) · ligne 5946
 
 Fonctions : `prochainEvenement`, `jourLong`, `appliquerModeleMessage`
 
-## DOCUMENTS IMPRIMABLES (rétrospective, attestations) · ligne 5937
+## DOCUMENTS IMPRIMABLES (rétrospective, attestations) · ligne 5977
 
 Fonctions : `ouvrirDocumentImprimable`
 
-## TOMBOLA : affiche A4 (lot offert par l'Amicale) · ligne 5972
+## TOMBOLA : affiche A4 (lot offert par l'Amicale) · ligne 6012
 
 Fonctions : `getTombola`, `tbChargerPolices`, `tbDateLongue`, `tbPrix`, `tbJambonUrl`, `tbRayons`, `tombolaAfficheHtml`, `renderTombola`, `champ`, `tbAjusterApercu`, `tbMaj`, `tbReinitialiser`, `tbPhoto`, `tbPhotoRetirer`, `tbNomFichier`, `tbChargerScript`, `tombolaPdf`, `tombolaImprimer`
 
-## RÉUNIONS DU BUREAU : ordre du jour (trame) + compte rendu · ligne 6234
+## RÉUNIONS DU BUREAU : ordre du jour (trame) + compte rendu · ligne 6274
 - Actions à suivre (décisions → qui fait quoi, pour quand)
 - Écran principal
 - Trame de l'ordre du jour (reprise à chaque nouvelle réunion)
@@ -213,63 +213,63 @@ Fonctions : `getTombola`, `tbChargerPolices`, `tbDateLongue`, `tbPrix`, `tbJambo
 
 Fonctions : `getTrameReunion`, `getReunions`, `reuListe`, `reuMembresBureau`, `ajouter`, `reuPersonnes`, `reuSecretaireParDefaut`, `reuDateLongue`, `reuHeure`, `reuTexteMultiligne`, `reuCompte`, `reuCrRedige`, `reuActions`, `reuActionsOuvertes`, `reuCarteActionsEnCours`, `reuActionFaite`, `reuBlocActions`, `ligne`, `reuMajAction`, `reuAjouterAction`, `reuSupprimerAction`, `renderReunions`, `ligne`, `reuNouvelle`, `reuOuvrir`, `reuFermer`, `reuCourante`, `reuToucher`, `reuMaj`, `reuMajPoint`, `reuStatut`, `reuTousPresents`, `reuAjouterPersonne`, `reuRetirerPersonne`, `reuMajCompteur`, `reuAjouterPoint`, `reuSupprimerPoint`, `reuDeplacerPoint`, `reuSupprimer`, `renderReunionDetail`, `optionsStatut`, `ligneP`, `zone`, `point`, `champ`, `reuModalTrame`, `reuDessinerTrame`, `reuTrameAjouter`, `reuTrameRetirer`, `reuTrameDefaut`, `reuTrameEnregistrer`, `reuImprimer`, `noms`
 
-## RÉTROSPECTIVE DE LA SAISON (par JSP) · ligne 6594
+## RÉTROSPECTIVE DE LA SAISON (par JSP) · ligne 6634
 
 Fonctions : `retrospectiveJSP`, `dansSaison`, `sur20`, `absentLe`
 
-## ATTESTATIONS (admin) · ligne 6633
+## ATTESTATIONS (admin) · ligne 6673
 - PDF de l'attestation (jsPDF) : même texte que la version imprimée
 - Demandes d'attestation faites par les familles
 - Attestations en lot (une page par jeune), depuis le planning
 
 Fonctions : `modalAttestation`, `attestationType`, `attestationPreRemplir`, `set`, `attestationCorps`, `coche`, `attestationLireForm`, `attestationNoter`, `attestationHistoriqueHtml`, `genererAttestation`, `attestationPdf`, `nettoie`, `poser`, `attestationNomPdf`, `telechargerAttestationPdf`, `attestationHeberger`, `envoyerAttestationFamille`, `modalDemandeAttestation`, `envoyerDemandeAttestation`, `v`, `renderDemandesAttestationParent`, `blocDemandesAttestation`, `attestationDepuisDemande`, `set`, `marquerDemandeAttestation`, `modalAttestationLot`, `attestationLotPreRemplir`, `set`, `genererAttestationLot`, `v`, `lienTel`, `motDePasseAleatoire`, `nextId`
 
-## DASHBOARD ADMIN · ligne 7000
+## DASHBOARD ADMIN · ligne 7040
 
 Fonctions : `renderDashboard`
 
-## SECTION JSP (admin) · ligne 7069
+## SECTION JSP (admin) · ligne 7109
 
-## TROMBINOSCOPE · ligne 7072
+## TROMBINOSCOPE · ligne 7112
 
 Fonctions : `renderTrombinoscope`, `card`, `printTrombinoscope`, `card`, `renderJSPs`, `renderLignesJSPs`, `filtrerJSPs`, `norm`, `champsComplementairesHTML`, `lireChampsComplementaires`, `modalAddJSP`, `saveJSP`, `modalEditJSP`, `previewPhoto`, `updateJSP`, `deleteJSP`
 
-## CANDIDATURE JSP — génération PDF pré-remplis · ligne 7479
+## CANDIDATURE JSP — génération PDF pré-remplis · ligne 7519
 
 Fonctions : `escAttr`, `splitDateISO`, `gradeNumero`, `modalCandidatureJSP`, `genererDossierCandidature`, `setStatus`, `val`, `chk`, `remplirBrevet`, `T`, `X`, `remplirRH`, `T`, `X`
 
-## ABSENCES (admin) · ligne 7836
+## ABSENCES (admin) · ligne 7876
 
 Fonctions : `getAbsenceStats`, `renderAbsences`, `blocHistoriqueDemandes`, `absToutSelectionner`, `absMajSelection`, `absSupprimerSelection`, `filterAbsence`, `modalAddAbsence`, `saveAbsence`
 
-## RETARDS (admin) · ligne 8014
+## RETARDS (admin) · ligne 8054
 
 Fonctions : `renderRetards`, `modalAddRetard`, `saveRetard`
 
-## SIGNALEMENTS : saisie par les animateurs, suivi réservé à l'admin · ligne 8061
+## SIGNALEMENTS : saisie par les animateurs, suivi réservé à l'admin · ligne 8101
 - Saisie
 - Suivi (admin)
 - Tableau de bord et fiche JSP (admin)
 
 Fonctions : `sigAdmin`, `sigPeutSignaler`, `sigOublier`, `sigErreurTexte`, `sigUuid`, `sigVide`, `sigPublie`, `sigDate`, `sigCharger`, `demande`, `sigRafraichir`, `sigMajBadge`, `sigAlertes`, `sigFormHtml`, `puce`, `titre`, `sigRedessinerForm`, `sigBasculerJsp`, `sigChoisir`, `sigEnvoyer`, `sigAlertesHtml`, `sigLigneHtml`, `sigSuiviHtml`, `renderSignalements`, `sigEnregistrer`, `sigModalPublier`, `sigPublier`, `sigDepublier`, `sigRetirer`, `sigSupprimer`, `sigCarteHtml`, `sigCarte`, `sigFicheHtml`, `blocSignalementsFiche`
 
-## COMPORTEMENT (admin) · ligne 8276
+## COMPORTEMENT (admin) · ligne 8316
 
 Fonctions : `renderComportement`, `modalAddComportement`, `saveComportement`
 
-## RÉSULTATS (admin) · ligne 8335
+## RÉSULTATS (admin) · ligne 8375
 
 Fonctions : `renderResultats`, `modalAddResultat`, `saveResultat`
 
-## QUESTIONNAIRES CULTURE — QCM mensuels par niveau · ligne 8402
+## QUESTIONNAIRES CULTURE — QCM mensuels par niveau · ligne 8442
 
 Fonctions : `getLabelMoisRang`, `migrerQuestionsCultureSiNecessaire`, `qcSignature`, `migrerQuestionsCultureV2`, `getQuestionsCulture`, `getRangsDisponibles`, `modalGererQuestionsMois`, `modalEditQuestionCulture`, `optionsCoursQuestion`, `libelle`, `saveQuestionCulture`, `supprimerQuestionCulture`, `reinitialiserQuestionsMois`
 
-## LACUNES : questions ratées → cours à réviser · ligne 15297
+## LACUNES : questions ratées → cours à réviser · ligne 15337
 
 Fonctions : `qcHashTexte`, `qcRefCours`, `qcInfoCours`, `qcQuestionsParId`, `qcReponsesJSP`, `qcLacunesJSP`, `qcNbQuestionsRepondues`, `qcBlocRevision`
 
-## BIBLIOTHÈQUE DE COURS (famille / JSP) : les supports PDF du cycle, « À relire » en tête · ligne 15489
+## BIBLIOTHÈQUE DE COURS (famille / JSP) : les supports PDF du cycle, « À relire » en tête · ligne 15529
 - Assignation de questionnaire à un JSP
 - Envoi / assignation à tout un niveau (JSP 1, 2, 3 ou 4)
 - Envoi du questionnaire par mail
@@ -277,39 +277,39 @@ Fonctions : `qcHashTexte`, `qcRefCours`, `qcInfoCours`, `qcQuestionsParId`, `qcR
 
 Fonctions : `bibTheme`, `bibIcone`, `bibNorm`, `bibStatsParLien`, `bibCarte`, `bibGrille`, `renderParentCours`, `bibMode`, `bibFiltrer`, `bibHasard`, `renderLacunesQuestionnaires`, `lienCours`, `renderQuestionnaires`, `renderBilanQuestionnaires`, `choisirJspPourQuestionnaire`, `majModesQuestionnaire`, `lancerQuestionnaire`, `modalQuestionnaireLive`, `repondreQuestionnaireLive`, `modalQuestionnaireSaisie`, `validerQuestionnaireSaisie`, `finaliserQuestionnaire`, `notifierQuestionnaire`, `assignerQuestionnaire`, `notifierAssignation`, `envoiEmailSilencieux`, `messageQuestionnaireMail`, `messageAssignation`, `envoyerAuxFamilles`, `envoyerQuestionnaireGroupe`, `assignerQuestionnaireGroupe`, `envoyerQuestionnaireParMail`, `piocherQuestionsAnnuelles`, `choisirJspPourControleAnnuel`, `lancerControleAnnuel`, `modalControleAnnuelLive`, `repondreControleAnnuelLive`, `modalControleAnnuelSaisie`, `validerControleAnnuelSaisie`, `finaliserControleAnnuel`, `notifierControleAnnuel`
 
-## COMPÉTITIONS JSP · ligne 16337
+## COMPÉTITIONS JSP · ligne 16377
 
 Fonctions : `renderCompetitions`, `modalNouvelleCompetition`, `saveNouvelleCompetition`, `showCompetition`, `sauvegarderNoteCompetition`, `modalEditerClassement`, `saveClassement`, `supprimerCompetition`, `exporterCompetitionPDF`
 
-## PLANNING (admin) · ligne 16617
+## PLANNING (admin) · ligne 16657
 
-## GESTION DES SAISONS · ligne 16620
+## GESTION DES SAISONS · ligne 16660
 
-## VACANCES SCOLAIRES — Zone C (Montpellier) · ligne 16623
+## VACANCES SCOLAIRES — Zone C (Montpellier) · ligne 16663
 - Partage du planning du mois (WhatsApp)
 
 Fonctions : `estJourVacances`, `getNomVacances`, `getCouvertureVacances`, `getSaisonMois`, `getSaisonFromDate`, `changerSaisonHisto`, `changerSaison`, `modalNouvelleSaison`, `renderPlanning`, `countMois`, `getSectionLabelPlanning`, `resoudreMoisActifPlanning`, `getProgrammeJourPartage`, `donneesPlanningMois`, `nomVacancesLong`, `dateCourtePartage`, `cycleLabel`, `genererTextePlanningMois`, `legendePartagePlanning`, `estJourVacancesMois`, `ouvrirWhatsAppPlanning`, `copierTextePlanning`, `decouperTexteCanvas`, `dessinerImagePlanning`, `ls`, `rr`, `nomFichierPlanning`, `telechargerImagePlanning`, `partagerImagePlanning`, `changerMoisPartage`, `rafraichirPartagePlanning`, `modalPartagerPlanning`, `modalAddPlanning`, `savePlanning`, `importSheets`
 
-## VUES PARENTS · ligne 17198
+## VUES PARENTS · ligne 17238
 
 Fonctions : `getMyJSP`
 
-## ACCUEIL PARENT — carte « Prochaine séance » · ligne 17203
+## ACCUEIL PARENT — carte « Prochaine séance » · ligne 17243
 
 Fonctions : `getCycleJSP`, `texteCompteARebours`, `renderCarteProchaineSeance`, `boutonAbsence`, `renderParentAccueil`, `genGraphResultats`, `genDonut`, `hyAvecQui`, `renderCarteHyroxParent`, `carte`, `renderParentAbsences`, `renderParentRetards`, `renderParentComportement`, `renderParentResultats`, `renderParentQuestionnaires`, `lancerQuestionnairePourJSP`, `modalQuestionnaireLiveJSP`, `repondreQuestionnaireLiveJSP`, `finaliserQuestionnairePourJSP`, `renderParentPlanning`, `countMois`
 
-## PLANNING PARENT — vue Agenda (liste) · ligne 17790
+## PLANNING PARENT — vue Agenda (liste) · ligne 17830
 
 Fonctions : `renderAgendaParent`, `fmtCourt`, `modalJourParent`
 
-## UTILITAIRES · ligne 17913
+## UTILITAIRES · ligne 17953
 
-## BILANS ANNUELS · ligne 17917
+## BILANS ANNUELS · ligne 17957
 - ICP dans vue parent
 
 Fonctions : `getBilan`, `renderBilans`, `renderBilanForm`, `setBilanNote`, `saveBilan`, `renderParentBilan`, `moyP`
 
-## LIVRET JSP OFFICIEL (Hérault) — catalogues · ligne 18210
+## LIVRET JSP OFFICIEL (Hérault) — catalogues · ligne 18250
 - Écran principal
 - Cursus & renseignements (historique année par année)
 - Équipe pédagogique
@@ -326,7 +326,7 @@ Fonctions : `getBilan`, `renderBilans`, `renderBilanForm`, `setBilanNote`, `save
 
 Fonctions : `renderResponsableSectionSelect`, `cycleKey`, `renderLivret`, `renderLivretGo`, `getLivretCursus`, `addLivretCursusRow`, `updateLivretCursusField`, `deleteLivretCursusRow`, `renderLivretCursus`, `getEquipePedagogique`, `getOrganigrammeMembresListe`, `getOrganigrammeMembresAvecGrade`, `equipePersonneChanged`, `splitNomComplet`, `renderLivretEquipe`, `saveEquipePedagogique`, `findLatestEquipe`, `getDimanchesCours`, `renderDateCoursSelect`, `lienDrive`, `getSupport2026`, `getLienCours`, `getDimanchesCoursPourCycle`, `getProgrammeAnnuelCycle`, `renderProgrammeAnnuel`, `modalProgrammeAnnuel`, `modalCaseJour`, `getLivretConn`, `renderLivretCompetences`, `saveLivretCompetences`, `getLivretComportement`, `renderLivretComportementTab`, `saveLivretComportement`, `getBlocINCVal`, `setBlocINCVal`, `getBlocEval`, `saveBlocEval`, `renderLivretBlocsINC`, `getJSP1Eval`, `setJSP1EvalRating`, `saveJSP1EvalMeta`, `renderLivretJSP1Eval`, `getAPS`, `setAPSVal`, `saveAPSEvaluateur`, `renderLivretAPS`, `getLivretFinal`, `saveLivretFinal`, `renderLivretFinal`
 
-## LIVRET JSP — EXPORT PDF · ligne 19370
+## LIVRET JSP — EXPORT PDF · ligne 19410
 - Page de garde / renseignements administratifs
 - 4 cycles
 - Grille d'évaluation formative JSP1
@@ -336,19 +336,19 @@ Fonctions : `renderResponsableSectionSelect`, `cycleKey`, `renderLivret`, `rende
 
 Fonctions : `pdfLivretTable`, `lineH`, `cellLines`, `rowHeight`, `drawRow`, `genererLivretPDF`, `pageHeader`
 
-## NOTIFICATIONS EMAIL · ligne 19606
+## NOTIFICATIONS EMAIL · ligne 19646
 
-## ENVOI IDENTIFIANTS (groupé, par email) · ligne 19609
+## ENVOI IDENTIFIANTS (groupé, par email) · ligne 19649
 
 Fonctions : `renderEnvoiIdentifiants`, `waNumero`, `carteContexte`, `carteTexte`, `carteImageCharger`, `carteDessiner`, `rr`, `champ`, `carteIdentifiants`, `carteRafraichir`, `carteBlob`, `cartePartager`, `carteWhatsApp`, `carteTelecharger`, `carteCopier`, `carteNouveauMdp`, `toggleTousDestinataires`, `apercuEnvoiIdentifiants`, `lancerEnvoiIdentifiants`, `sendEmailParent`, `notifierAbsence`, `notifierComportement`, `notifierResultat`, `showNotifToast`
 
-## GÉNÉRATION PDF JSP · ligne 20011
+## GÉNÉRATION PDF JSP · ligne 20051
 
-## ORGANIGRAMME · ligne 20016
+## ORGANIGRAMME · ligne 20056
 
 Fonctions : `getOrganigrammeDefault`, `getOrganigramme`, `renderOrganigramme`, `cardHTML`, `dessinerLiensOrganigramme`, `center`, `drawLine`, `modalOrganigrammeHonoraire`, `saveOrganigrammeHonoraire`, `modalOrganigrammeNode`, `saveOrganigrammeNode`, `deleteOrganigrammeNode`, `modalAjouterPoste`, `ajouterPosteOrganigramme`, `resetOrganigramme`, `genererOrganigrammePDF`, `cardHTML`, `dessinerLiensPDF`
 
-## SUBVENTIONS — Dossier annuel mairie de Cruzy · ligne 20379
+## SUBVENTIONS — Dossier annuel mairie de Cruzy · ligne 20419
 - Stats globales
 - Tableau de synthèse
 - Section ICP détaillée
@@ -366,16 +366,16 @@ Fonctions : `getOrganigrammeDefault`, `getOrganigramme`, `renderOrganigramme`, `
 
 Fonctions : `getBureauDepuisOrganigramme`, `splitNom`, `trouverPoste`, `syncBureauDepuisOrganigramme`, `resyncBureauDepuisOrganigrammeUI`, `getSubventionsDefault`, `getSubventionsData`, `getSubventionAnnee`, `renderSubventions`, `oui_non`, `niceSaisonSuivante`, `lireRadio`, `saveSubventionAnnee`, `modalSubventionInfosFixes`, `saveSubventionInfosFixes`, `modalAnimationHebdo`, `saveAnimationHebdo`, `supprimerAnimationHebdo`, `modalAnimationPonctuelle`, `saveAnimationPonctuelle`, `supprimerAnimationPonctuelle`, `genererSubventionPDF`, `ouiNon`, `genererBilanAnnuelPDF`, `fmtDate`, `noteColor`, `noteBg`, `noteGlobaleICP`, `genererBilanFinancePDF`, `fmtEUR`, `fmtDate`, `genererPDFJSP`, `getNoteColor`, `addSectionHeader`, `addItem`, `icpMoy`, `addTextBlock`
 
-## GESTION MOTS DE PASSE · ligne 21613
+## GESTION MOTS DE PASSE · ligne 21653
 - Voir un mot de passe (admin uniquement : seul l'admin reçoit les mots de passe du serveur)
 
 Fonctions : `renderChangeMdp`, `changerMdpParent`, `renderAdminMdp`, `mdpVoirHtml`, `mdpVoir`, `changerMdpAdmin`, `resetMdpParent_go`
 
-## EXPORT EXCEL · ligne 21771
+## EXPORT EXCEL · ligne 21811
 
 Fonctions : `renderExport`, `downloadXLSX`, `exportListingJSP`, `exportAbsences`, `exportResultats`, `exportBilanComplet`
 
-## FEUILLE D'APPEL PDF · ligne 21970
+## FEUILLE D'APPEL PDF · ligne 22010
 - HEADER
 - INFOS SÉANCE
 - LÉGENDE STATUTS
@@ -385,59 +385,59 @@ Fonctions : `renderExport`, `downloadXLSX`, `exportListingJSP`, `exportAbsences`
 
 Fonctions : `renderFeuilleAppel`, `genererFeuilleAppelPDF`
 
-## FEUILLE D'APPEL IMPRIMABLE · ligne 22181
+## FEUILLE D'APPEL IMPRIMABLE · ligne 22221
 
 Fonctions : `renderFeuilleAppel`, `genererApercu`, `imprimerFeuilleAppel`
 
-## MESSAGERIE · ligne 22282
+## MESSAGERIE · ligne 22322
 
 Fonctions : `getMessages`, `renderMessagerie`, `envoyerMessage`, `envoyerMessageEmail`, `accuserReception`, `renderParentMessages`, `countUnreadMessages`
 
-## MODE SOMBRE · ligne 22486
+## MODE SOMBRE · ligne 22526
 
 Fonctions : `toggleDarkMode`, `initDarkMode`
 
-## HISTORIQUE MULTI-SAISONS · ligne 22506
+## HISTORIQUE MULTI-SAISONS · ligne 22546
 
-## SUIVI DES CONNEXIONS · ligne 22509
+## SUIVI DES CONNEXIONS · ligne 22549
 
 Fonctions : `fmtDateHeure`, `joursDepuis`
 
-## ASSIDUITÉ NUMÉRIQUE : mesure côté famille + tableau de bord du chef de section · ligne 22523
+## ASSIDUITÉ NUMÉRIQUE : mesure côté famille + tableau de bord du chef de section · ligne 22563
 - Tableau de bord
 
 Fonctions : `suiviNoter`, `suiviTitreCours`, `suiviDemarrer`, `suiviEnvoyerTemps`, `suiviDuree`, `suiviMoisCle`, `suiviMoisLibelle`, `suiviListeMois`, `suiviSurNote`, `suiviMoisRang`, `suiviEtatQuestionnaires`, `suiviReponsesEntree`, `suiviClasseCo`, `suiviPoints`, `suiviClasser`, `suiviInitiales`, `suiviPodiumHtml`, `col`, `suiviSectionsHtml`, `suiviPassageHtml`, `rep`, `suiviPct`, `suiviBadgesCalc`, `suiviBadgesHtml`, `parentBadgesHtml`, `suiviRelances`, `suiviDerniereRelance`, `suiviAutoActualiser`, `suiviHeure`, `suiviAlertesHtml`, `ligne`, `suiviRelancer`, `suiviRelanceEnvoyer`, `suiviDefiHtml`, `suiviRateesHtml`, `suiviCourbeHtml`, `X`, `suiviVueBoutons`, `suiviChangerVue`, `suiviSemaine`, `suiviSemaineHtml`, `lbl`, `suiviSynthese`, `suiviSyntheseHtml`, `k`, `suiviPanneauBilan`, `suiviBilanCharger`, `suiviPrefillBilan`, `suiviBilanMensuelPDF`, `renderSuiviNumerique`, `suiviChargerDonnees`, `suiviChargerDonnees2`, `suiviLignes`, `suiviHtml`, `chip`, `kpi`, `suiviFiltrer`, `renderSuiviRecharger`, `suiviDetail`, `jour`, `suiviExporter`
 
-## RÈGLEMENT INTÉRIEUR · ligne 23005
+## RÈGLEMENT INTÉRIEUR · ligne 23045
 
 Fonctions : `getTexteReglement`, `renderReglement`, `modalEditerReglement`, `sauverNouveauReglement`, `validerReglement`, `renderConnexions`, `ligneCompte`, `renderHistorique`, `showEvtDetail`, `deleteItem`, `openModal`, `openModalWide`
 
-## COMPTES SPÉCIAUX — gestion (admin) · ligne 23371
+## COMPTES SPÉCIAUX — gestion (admin) · ligne 23411
 
 Fonctions : `renderComptesSpeciaux`, `badge`, `ouvrirModalCompteSpecial`, `enregistrerCompteSpecial`, `supprimerCompteSpecial`
 
-## HABILLEMENT · ligne 23496
+## HABILLEMENT · ligne 23536
 
-## ICP JSP · ligne 23499
+## ICP JSP · ligne 23539
 
-## BARÈME ICP — basé sur le barème officiel · ligne 23517
+## BARÈME ICP — basé sur le barème officiel · ligne 23557
 - Graphe de progression en courbes
 
 Fonctions : `calculerNoteICP`, `suggererNoteICP`, `appliquerNoteSuggereeICP`, `recalculerToutesNotesICP`, `getICP`, `getTopICP`, `renderTopICP`, `renderICP`, `renderICPJsp`, `moyPeriode`, `noteGlobale`, `xPt`, `yPt`, `saveICPField`, `printICPFiche`, `moyPeriode`, `printICPTableau`, `moyPeriode`
 
-## STOCK HABILLEMENT · ligne 24097
+## STOCK HABILLEMENT · ligne 24137
 
 Fonctions : `getStockQte`, `setStockQte`, `getBesoinsArticle`, `calculerManquesHabillement`, `renderStockHabillement`, `exportStockHabillementExcel`
 
-## COMMANDES HABILLEMENT · ligne 24263
+## COMMANDES HABILLEMENT · ligne 24303
 
 Fonctions : `incrementStockQte`, `modalGenererCommande`, `renderCmdLignesBody`, `toggleCmdLigne`, `updateCmdLigneQte`, `removeCmdLigne`, `updateCmdAddTailles`, `addCmdLigneManuelle`, `saveCommandeHabillement`, `statutCommandeHabillement`, `renderCommandesHabillement`, `puce`, `toggleCommandeLigneRecue`, `etatCommandeHabillement`, `deleteCommandesRecuesHabillement`, `deleteCommandeHabillement`, `printCommandeHabillement`, `exportCommandeHabillementExcel`
 
-## FINANCE · ligne 24560
+## FINANCE · ligne 24600
 
 Fonctions : `getFinanceSaison`, `getSoldeAnterieur`, `setSoldeAnterieur`, `renderFinance`, `fmtEUR`, `modalSoldeAnterieur`, `modalFinanceLigne`, `saveFinanceLigne`, `deleteFinanceLigne`, `exportFinanceExcel`, `renderHabillement`, `badgeStatut`, `val`, `modalHabillement`, `v`, `saveHabillement`, `deleteHabillement`
 
-## MOUVEMENTS HABILLEMENT (historique) · ligne 25107
+## MOUVEMENTS HABILLEMENT (historique) · ligne 25147
 - BANDEAU TRICOLORE
 - EN-TÊTE DOCUMENT
 - BLOC JSP
@@ -449,7 +449,7 @@ Fonctions : `getFinanceSaison`, `getSoldeAnterieur`, `setSoldeAnterieur`, `rende
 
 Fonctions : `habTypeLabel`, `modalMouvementHabillement`, `updateMvtTailleOptions`, `saveMouvementHabillement`, `deleteMouvementHabillement`, `renderMouvementsHabillement`, `printFicheMouvementsHabillement`, `printFicheHabillement`, `row`, `printTableauHabillement`, `closeModal`
 
-## INSCRIPTIONS EN LIGNE (page publique inscription.html) · ligne 25615
+## INSCRIPTIONS EN LIGNE (page publique inscription.html) · ligne 25655
 - Partage WhatsApp du QR code d'inscription : image (QR + blason + lien) + message
 - Dossier d'une demande
 - E-mail « candidature retenue » : préparé, relu et envoyé à la main (jamais automatique)
