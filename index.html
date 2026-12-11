@@ -4227,6 +4227,17 @@ function noteDots(n, sur) {
 }
 const LIBELLES_TYPE_PLANNING = { formation:'Formation', exercice:'Exercice', ceremonie:'Cérémonie', controle:'Contrôle', sortie:'Sortie' };
 function libelleTypePlanning(t) { return LIBELLES_TYPE_PLANNING[t] || t; }
+// Heure (facultative) d'un événement du planning : « 18 h 30 » ou « 18 h 30 à 20 h »
+function fmtHeurePlanning(h) {
+  if (!h || !/^\d{1,2}:\d{2}$/.test(h)) return '';
+  const [hh, mm] = h.split(':');
+  return parseInt(hh, 10) + ' h' + (mm !== '00' ? ' ' + mm : '');
+}
+function heurePlanning(p) {
+  const d = fmtHeurePlanning(p && p.heure), f = fmtHeurePlanning(p && p.heureFin);
+  return d ? (f ? d + ' à ' + f : d) : '';
+}
+function triPlanning(a, b) { return a.date.localeCompare(b.date) || String(a.heure || '').localeCompare(String(b.heure || '')); }
 function planningTypeBadge(t) {
   const map = { formation: 'badge-bleu', exercice: 'badge-orange', controle: 'badge-rouge', ceremonie: 'badge-vert', sortie: 'badge-violet' };
   return `<span class="badge ${map[t]||'badge-gris'}">${libelleTypePlanning(t)}</span>`;
@@ -4254,7 +4265,7 @@ function banniereAccueil(p) {
     rdv = `<div class="ba-rdv" onclick="showSection('planning')" role="button" tabindex="0">
       <span class="ba-rdv-lbl"><i class="ti ti-calendar-event" aria-hidden="true"></i> Prochain rendez-vous</span>
       <span class="ba-rdv-ligne"><b>${escTexte(p.titre || '')}</b><span class="ba-rebours${n <= 1 ? ' bientot' : ''}">${texteRebours(n)}</span></span>
-      <span class="ba-rdv-quand">${jour}${p.lieu ? ' · ' + escTexte(p.lieu) : ''}</span>
+      <span class="ba-rdv-quand">${jour}${heurePlanning(p) ? ' · ' + heurePlanning(p) : ''}${p.lieu ? ' · ' + escTexte(p.lieu) : ''}</span>
     </div>`;
   }
   return `<div class="banniere-accueil">
@@ -5885,7 +5896,10 @@ function exporterAgenda() {
   const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CIS Cruzy-Quarante//Carnet JSP//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:JSP Cruzy-Quarante'];
   evts.forEach(p => {
     lignes.push('BEGIN:VEVENT', 'UID:jsp-' + p.date + '-' + hash(p.titre) + '@carnet-jsp-cruzy', 'DTSTAMP:' + stamp,
-      'DTSTART;VALUE=DATE:' + p.date.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + jourSuivant(p.date),
+      ...(fmtHeurePlanning(p.heure)
+        ? ['DTSTART;TZID=Europe/Paris:' + p.date.replace(/-/g, '') + 'T' + p.heure.replace(':', '').padStart(4, '0') + '00',
+           'DTEND;TZID=Europe/Paris:' + p.date.replace(/-/g, '') + 'T' + (fmtHeurePlanning(p.heureFin) && p.heureFin > p.heure ? p.heureFin : String(Math.min(23, parseInt(p.heure, 10) + 2)).padStart(2, '0') + ':' + p.heure.split(':')[1]).replace(':', '').padStart(4, '0') + '00']
+        : ['DTSTART;VALUE=DATE:' + p.date.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + jourSuivant(p.date)]),
       'SUMMARY:' + esc('JSP — ' + (p.titre || 'Séance')), 'DESCRIPTION:' + esc(libelleTypePlanning(p.type) + ' · JSP Cruzy-Quarante'));
     if (p.lieu) lignes.push('LOCATION:' + esc(p.lieu));
     // rappel la veille à 18 h
@@ -5956,7 +5970,7 @@ function carteMoisParent(j, presSaison) {
 // ══════════════════════════════════════════
 function prochainEvenement(types) {
   const auj = dateISOLocale(new Date());
-  return (DB.planning || []).filter(p => p.date >= auj && (!types || types.includes(p.type))).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+  return (DB.planning || []).filter(p => p.date >= auj && (!types || types.includes(p.type))).sort(triPlanning)[0] || null;
 }
 const jourLong = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '[date]';
 const MODELES_MESSAGES = [
@@ -16790,7 +16804,7 @@ function renderPlanning(moisActif) {
   const progByCycle = {};
   ['JSP1','JSP2','JSP3','JSP4'].forEach(function(c){ progByCycle[c] = getProgrammeAnnuelCycle(c); });
 
-  const evts = DB.planning.filter(p=>p.date.startsWith(aActif+'-'+mActif)).sort((a,b)=>a.date.localeCompare(b.date));
+  const evts = DB.planning.filter(p=>p.date.startsWith(aActif+'-'+mActif)).sort(triPlanning);
   const firstDay = new Date(aActif+'-'+mActif+'-01');
   const lastDay = new Date(parseInt(aActif), parseInt(mActif), 0).getDate();
   let startDow = firstDay.getDay();
@@ -16837,9 +16851,10 @@ function renderPlanning(moisActif) {
       const bg = typeBg[e.type]||'#f3f4f6';
       listeHtml += '<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:white;border-radius:10px;border-left:4px solid '+col+';border-top:.5px solid var(--gris-bord);border-right:.5px solid var(--gris-bord);border-bottom:.5px solid var(--gris-bord);margin-bottom:8px">'
         +'<div style="min-width:36px;text-align:center;background:'+bg+';border-radius:6px;padding:4px 6px"><div style="font-size:18px;font-weight:700;color:'+col+';line-height:1">'+e.date.slice(8)+'</div></div>'
-        +'<div style="flex:1"><div style="font-size:14px;font-weight:600">'+e.titre+'</div><div style="font-size:12px;color:var(--gris-txt)"><i class="ti ti-map-pin" style="font-size:12px"></i> '+e.lieu+'</div></div>'
+        +'<div style="flex:1;cursor:pointer" onclick="showEvtDetail('+e.id+')"><div style="font-size:14px;font-weight:600">'+escTexte(e.titre)+'</div><div style="font-size:12px;color:var(--gris-txt)">'+(heurePlanning(e) ? '<i class="ti ti-clock" style="font-size:12px"></i> '+heurePlanning(e)+'&nbsp;&nbsp;' : '')+'<i class="ti ti-map-pin" style="font-size:12px"></i> '+escTexte(e.lieu||'')+'</div></div>'
         +'<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:'+bg+';color:'+col+'">'+libelleTypePlanning(e.type)+'</span>'
-        +'<button onclick="deleteItem(\'planning\','+e.id+',\'planning\')" style="background:none;border:none;cursor:pointer;color:var(--rouge);padding:4px"><i class="ti ti-trash"></i></button>'
+        +'<button onclick="modalAddPlanning(null,'+e.id+')" title="Modifier" aria-label="Modifier" style="background:none;border:none;cursor:pointer;color:var(--bleu);padding:8px;font-size:18px"><i class="ti ti-pencil"></i></button>'
+        +'<button onclick="deleteItem(\'planning\','+e.id+',\'planning\')" title="Supprimer" aria-label="Supprimer" style="background:none;border:none;cursor:pointer;color:var(--rouge);padding:8px;font-size:18px"><i class="ti ti-trash"></i></button>'
         +'</div>';
     });
     listeHtml += '</div>';
@@ -17187,33 +17202,67 @@ function modalPartagerPlanning() {
   rafraichirPartagePlanning();
 }
 
-function modalAddPlanning(datePreremplie) {
-  openModal(`<h3><i class="ti ti-calendar-plus"></i> Nouvel événement</h3>
-    <div class="form-group"><label>Date</label><input id="f_date" type="date" value="${datePreremplie||''}"></div>
-    <div class="form-group"><label>Titre</label><input id="f_titre" type="text" placeholder="Exercice incendie..."></div>
+// Ajout ou modification d'un événement du planning (idEdition = id de l'événement à modifier)
+function modalAddPlanning(datePreremplie, idEdition) {
+  const e = idEdition != null ? DB.planning.find(x => x.id == idEdition) : null;
+  const v = k => escAttr((e && e[k]) || '');
+  const types = [['formation','Formation'],['exercice','Exercice'],['controle','Contrôle'],['ceremonie','Cérémonie'],['sortie','Sortie']];
+  const typeActuel = (e && e.type) || 'formation';
+  // un type inconnu (import) reste proposé pour ne pas être perdu
+  if (!types.some(t => t[0] === typeActuel)) types.push([typeActuel, libelleTypePlanning(typeActuel)]);
+  openModal(`<h3><i class="ti ti-calendar-${e ? 'cog' : 'plus'}"></i> ${e ? "Modifier l'événement" : 'Nouvel événement'}</h3>
+    <div class="form-group"><label>Date</label><input id="f_date" type="date" value="${e ? v('date') : (datePreremplie||'')}"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="form-group"><label>Heure de début <span style="font-weight:400;color:var(--gris-txt)">(facultatif)</span></label><input id="f_heure" type="time" value="${v('heure')}"></div>
+      <div class="form-group"><label>Heure de fin <span style="font-weight:400;color:var(--gris-txt)">(facultatif)</span></label><input id="f_heureFin" type="time" value="${v('heureFin')}"></div>
+    </div>
+    <div class="form-group"><label>Titre</label><input id="f_titre" type="text" value="${v('titre')}" placeholder="Exercice incendie..."></div>
     <div class="form-group"><label>Type</label>
-      <select id="f_type"><option value="formation">Formation</option><option value="exercice">Exercice</option><option value="controle">Contrôle</option><option value="ceremonie">Cérémonie</option><option value="sortie">Sortie</option></select></div>
-    <div class="form-group"><label>Lieu</label><input id="f_lieu" type="text" placeholder="CIS Cruzy..."></div>
+      <select id="f_type">${types.map(t => `<option value="${escAttr(t[0])}"${t[0] === typeActuel ? ' selected' : ''}>${escTexte(t[1])}</option>`).join('')}</select></div>
+    <div class="form-group"><label>Lieu</label><input id="f_lieu" type="text" value="${v('lieu')}" placeholder="CIS Cruzy..."></div>
+    <div id="f_erreur" style="color:var(--rouge);font-size:13px;margin-bottom:10px;display:none"></div>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">Annuler</button>
-      <button class="btn-save" onclick="savePlanning()">Enregistrer</button>
+      <button class="btn-save" onclick="savePlanning(${e ? e.id : ''})">Enregistrer</button>
     </div>`);
 }
 
-function savePlanning() {
+function savePlanning(idEdition) {
+  const e = idEdition != null ? DB.planning.find(x => x.id == idEdition) : null;
   const date = document.getElementById('f_date').value;
-  if (estJourVacances(date)) {
+  const heure = document.getElementById('f_heure').value;
+  const heureFin = document.getElementById('f_heureFin').value;
+  const erreur = msg => { const d = document.getElementById('f_erreur'); d.textContent = msg; d.style.display = 'block'; };
+  if (!date) return erreur('Choisis une date.');
+  if (heureFin && !heure) return erreur("Indique aussi l'heure de début.");
+  if (heure && heureFin && heureFin <= heure) return erreur("L'heure de fin doit être après l'heure de début.");
+  // alerte vacances : seulement pour un nouvel événement ou si la date change
+  if ((!e || e.date !== date) && estJourVacances(date)) {
     const nomVac = getNomVacances(date) || 'vacances scolaires';
     if (!confirm('⚠️ Le ' + date.split('-').reverse().join('/') + ' tombe pendant les vacances ('+nomVac+').\n\nLes séances JSP sont normalement suspendues pendant les vacances scolaires (sauf le 13 juillet, bal des pompiers).\n\nEnregistrer quand même cet événement ?')) {
       return;
     }
   }
-  DB.planning.push({ id: nextId(DB.planning),
+  const champs = {
     date: date,
     titre: document.getElementById('f_titre').value,
     type: document.getElementById('f_type').value,
-    lieu: document.getElementById('f_lieu').value });
+    lieu: document.getElementById('f_lieu').value };
+  if (e) {
+    // on ne touche qu'aux champs du formulaire : le reste de l'événement est conservé
+    Object.assign(e, champs);
+    if (heure) e.heure = heure; else delete e.heure;
+    if (heureFin) e.heureFin = heureFin; else delete e.heureFin;
+  } else {
+    const nouvel = Object.assign({ id: nextId(DB.planning) }, champs);
+    if (heure) nouvel.heure = heure;
+    if (heureFin) nouvel.heureFin = heureFin;
+    DB.planning.push(nouvel);
+  }
+  // le planning affiché suit le mois de l'événement
+  window._planningMois = date.slice(5, 7) + '-' + date.slice(0, 4);
   saveData(); closeModal(); showSection('planning');
+  if (e) showToast('Événement modifié ✔');
 }
 
 async function importSheets() {
@@ -17265,7 +17314,7 @@ function texteCompteARebours(dateStr) {
 }
 function renderCarteProchaineSeance(j) {
   var auj = dateISOLocale(new Date());
-  var futurs = DB.planning.filter(function(p){ return p.date >= auj; }).sort(function(a,b){ return a.date.localeCompare(b.date); });
+  var futurs = DB.planning.filter(function(p){ return p.date >= auj; }).sort(triPlanning);
   var boutonAbsence = function(date) {
     return '<button class="btn-prochaine-absence" onclick="modalDemandeAbsence('+(date?"'"+date+"'":'')+')"><i class="ti ti-calendar-x"></i> '
       +(date ? 'Prévenir d\'une absence à cette séance' : 'Prévenir d\'une absence')+'</button>';
@@ -17298,6 +17347,7 @@ function renderCarteProchaineSeance(j) {
   evts.forEach(function(e) {
     html += '<div class="prochaine-evt"><span class="prochaine-titre">'+escTexte(e.titre)+'</span>'
       + '<span class="prochaine-type type-'+e.type+'">'+libelleTypePlanning(e.type)+'</span></div>';
+    if (heurePlanning(e)) html += '<div class="prochaine-lieu"><i class="ti ti-clock"></i> '+heurePlanning(e)+'</div>';
     if (e.lieu && e.lieu.trim()) html += '<div class="prochaine-lieu"><i class="ti ti-map-pin"></i> '+escTexte(e.lieu)+'</div>';
   });
   // Programme du groupe de l'enfant
@@ -17849,7 +17899,7 @@ function renderAgendaParent(saison) {
   const voirPasses = !!window._agendaVoirPasses;
   const depart = voirPasses ? debutSaison : auj;
 
-  const evts = DB.planning.filter(p => p.date >= depart && p.date <= finSaison).sort((a,b)=>a.date.localeCompare(b.date));
+  const evts = DB.planning.filter(p => p.date >= depart && p.date <= finSaison).sort(triPlanning);
   const nbPasses = DB.planning.filter(p => p.date >= debutSaison && p.date < auj).length;
 
   // Éléments de la liste : séances (regroupées par date) + périodes de vacances
@@ -17903,6 +17953,7 @@ function renderAgendaParent(saison) {
     if (estProchaine) html += '<span class="agenda-rebours">'+texteCompteARebours(it.date)+'</span>';
     parDate[it.date].forEach(e => {
       html += '<div class="agenda-evt"><span class="agenda-titre">'+escTexte(e.titre)+'</span><span class="prochaine-type type-'+e.type+'">'+libelleTypePlanning(e.type)+'</span></div>';
+      if (heurePlanning(e)) html += '<div class="agenda-lieu"><i class="ti ti-clock"></i> '+heurePlanning(e)+'</div>';
       if (e.lieu && e.lieu.trim()) html += '<div class="agenda-lieu"><i class="ti ti-map-pin"></i> '+escTexte(e.lieu)+'</div>';
     });
     if (items2.length) {
@@ -17946,7 +17997,7 @@ function modalJourParent(dateStr) {
   if (evts.length) {
     evtsHtml = '<div style="margin-bottom:16px">' + evts.map(function(e){
       return '<div style="font-size:13px;background:'+(typeBg[e.type]||'#f3f4f6')+';color:'+(typeColors[e.type]||'#374151')+';border-radius:8px;padding:10px 14px;margin-bottom:6px;font-weight:600">'
-        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+((e.lieu && e.lieu.trim())?' — '+escAttr(e.lieu):'')+'</div>';
+        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(heurePlanning(e)?' · '+heurePlanning(e):'')+((e.lieu && e.lieu.trim())?' — '+escAttr(e.lieu):'')+'</div>';
     }).join('') + '</div>';
   }
   var lienHtml = progHtml ? '<p style="font-size:13px;margin-top:6px;margin-bottom:16px"><a href="'+LIEN_COURS_JSP_DRIVE+'" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Ouvrir tous les supports de cours (Google Drive)</a></p>' : '';
@@ -19073,7 +19124,7 @@ function modalProgrammeAnnuel() {
 function modalCaseJour(dateStr) {
   var typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8'};
   var typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff'};
-  var evts = DB.planning.filter(function(p){ return p.date === dateStr; });
+  var evts = DB.planning.filter(function(p){ return p.date === dateStr; }).sort(triPlanning);
   var cycles = ['JSP1','JSP2','JSP3','JSP4'];
   var progHtml = '';
   cycles.forEach(function(c) {
@@ -19095,7 +19146,7 @@ function modalCaseJour(dateStr) {
   if (evts.length) {
     evtsHtml = '<div style="margin-bottom:16px">' + evts.map(function(e){
       return '<div onclick="closeModal();showEvtDetail('+e.id+')" style="cursor:pointer;font-size:13px;background:'+(typeBg[e.type]||'#f3f4f6')+';color:'+(typeColors[e.type]||'#374151')+';border-radius:8px;padding:10px 14px;margin-bottom:6px;font-weight:600">'
-        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(e.lieu?' — '+escAttr(e.lieu):'')+'</div>';
+        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(heurePlanning(e)?' · '+heurePlanning(e):'')+(e.lieu?' — '+escAttr(e.lieu):'')+'</div>';
     }).join('') + '</div>';
   }
   var lienHtml = progHtml ? '<p style="font-size:13px;margin-top:6px;margin-bottom:16px"><a href="'+LIEN_COURS_JSP_DRIVE+'" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Ouvrir les supports de cours (Google Drive)</a></p>' : '';
@@ -23382,15 +23433,17 @@ function showEvtDetail(id) {
   const enVacances = estJourVacances(e.date);
   openModal(`<h3><i class="ti ti-calendar-event"></i> Détail événement</h3>
     <div style="background:${bg};border-radius:10px;padding:16px;margin-bottom:16px">
-      <div style="font-size:20px;font-weight:700;color:${col};margin-bottom:6px">${e.titre}</div>
+      <div style="font-size:20px;font-weight:700;color:${col};margin-bottom:6px">${escTexte(e.titre)}</div>
       <div style="font-size:14px;color:#374151;margin-bottom:4px"><i class="ti ti-calendar"></i> ${fmtDate(e.date)}</div>
-      <div style="font-size:14px;color:#374151;margin-bottom:4px"><i class="ti ti-map-pin"></i> ${e.lieu}</div>
+      ${heurePlanning(e) ? `<div style="font-size:14px;color:#374151;margin-bottom:4px"><i class="ti ti-clock"></i> ${heurePlanning(e)}</div>` : ''}
+      <div style="font-size:14px;color:#374151;margin-bottom:4px"><i class="ti ti-map-pin"></i> ${escTexte(e.lieu || '')}</div>
       <span style="font-size:12px;font-weight:700;padding:3px 12px;border-radius:20px;background:white;color:${col}">${libelleTypePlanning(e.type)}</span>
       ${enVacances ? `<div style="margin-top:10px;font-size:12px;color:#b91c1c"><i class="ti ti-beach"></i> Cet événement tombe pendant les vacances scolaires (${getNomVacances(e.date)})</div>` : ''}
     </div>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">Fermer</button>
       <button class="btn-danger" onclick="deleteItem('planning',${e.id},'planning');closeModal()"><i class="ti ti-trash"></i> Supprimer</button>
+      <button class="btn-save" onclick="modalAddPlanning(null,${e.id})"><i class="ti ti-pencil"></i> Modifier</button>
     </div>`);
 }
 
