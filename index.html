@@ -233,6 +233,7 @@
   .badge-orange { background: var(--orange-pale); color: var(--orange); }
   .badge-bleu { background: var(--bleu-pale); color: var(--bleu); }
   .badge-gris { background: var(--gris-bg); color: #374151; }
+  .badge-teal { background: #ccfbf1; color: #0f766e; }
 
   /* ── MODAL ───────────────────────────── */
   .modal-bg {
@@ -392,6 +393,7 @@
   .prochaine-type.type-ceremonie { background:#dcfce7; color:#166534; }
   .prochaine-type.type-controle { background:#fee2e2; color:#b91c1c; }
   .prochaine-type.type-sortie { background:#f3e8ff; color:#6b21a8; }
+  .prochaine-type.type-reunion_info { background:#ccfbf1; color:#0f766e; }
   .prochaine-lieu { font-size: 14px; color: var(--gris-txt); margin-top: 4px; }
   .prochaine-prog { margin-top: 14px; border-radius: 10px; padding: 12px 14px; background: var(--gris-bg); border-left: 4px solid var(--bleu); }
   .prochaine-prog.cycle-JSP1 { border-left-color:#94a3b8; } .prochaine-prog.cycle-JSP2 { border-left-color:#eab308; }
@@ -4225,7 +4227,7 @@ function noteDots(n, sur) {
   const color = noteColor(n, sur);
   return `<div class="note-bar">${[...Array(10)].map((_,i) => `<div class="note-dot ${i/10 < pct ? 'filled-'+color : ''}"></div>`).join('')}</div>`;
 }
-const LIBELLES_TYPE_PLANNING = { formation:'Formation', exercice:'Exercice', ceremonie:'Cérémonie', controle:'Contrôle', sortie:'Sortie' };
+const LIBELLES_TYPE_PLANNING = { formation:'Formation', exercice:'Exercice', ceremonie:'Cérémonie', controle:'Contrôle', sortie:'Sortie', reunion_info:"Réunion d'information" };
 function libelleTypePlanning(t) { return LIBELLES_TYPE_PLANNING[t] || t; }
 // Heure (facultative) d'un événement du planning : « 18 h 30 » ou « 18 h 30 à 20 h »
 function fmtHeurePlanning(h) {
@@ -4239,7 +4241,7 @@ function heurePlanning(p) {
 }
 function triPlanning(a, b) { return a.date.localeCompare(b.date) || String(a.heure || '').localeCompare(String(b.heure || '')); }
 function planningTypeBadge(t) {
-  const map = { formation: 'badge-bleu', exercice: 'badge-orange', controle: 'badge-rouge', ceremonie: 'badge-vert', sortie: 'badge-violet' };
+  const map = { formation: 'badge-bleu', exercice: 'badge-orange', controle: 'badge-rouge', ceremonie: 'badge-vert', sortie: 'badge-violet', reunion_info: 'badge-teal' };
   return `<span class="badge ${map[t]||'badge-gris'}">${libelleTypePlanning(t)}</span>`;
 }
 // Mini feuillet de calendrier (jour + mois) et compte à rebours pour le tableau de bord
@@ -16797,8 +16799,8 @@ function renderPlanning(moisActif) {
   const evtsTotal = DB.planning.length;
   const evtsFuturs = DB.planning.filter(p=>p.date>=today).length;
   function countMois(m) { return DB.planning.filter(p=>p.date.startsWith(m.an+'-'+m.num)).length; }
-  const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8'};
-  const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff'};
+  const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8',reunion_info:'#0f766e'};
+  const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff',reunion_info:'#ccfbf1'};
   const cycleColors = {JSP1:'#7c3aed',JSP2:'#ea580c',JSP3:'#0d9488',JSP4:'#db2777'};
   const cycleBg = {JSP1:'#ede9fe',JSP2:'#ffedd5',JSP3:'#ccfbf1',JSP4:'#fce7f3'};
   const progByCycle = {};
@@ -16863,7 +16865,7 @@ function renderPlanning(moisActif) {
   }
 
   const legende = '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px">'
-    +[['formation','#dbeafe','#2563b0'],['exercice','#fef3c7','#b45309'],['ceremonie','#dcfce7','#166534'],['controle','#fee2e2','#b91c1c'],['sortie','#f3e8ff','#6b21a8']].map(([t,bg,col])=>
+    +[['formation','#dbeafe','#2563b0'],['exercice','#fef3c7','#b45309'],['ceremonie','#dcfce7','#166534'],['controle','#fee2e2','#b91c1c'],['sortie','#f3e8ff','#6b21a8'],['reunion_info','#ccfbf1','#0f766e']].map(([t,bg,col])=>
       '<span style="font-size:12px;font-weight:600;padding:3px 12px;border-radius:20px;background:'+bg+';color:'+col+'">'+libelleTypePlanning(t)+'</span>'
     ).join('')
     +'<span style="font-size:12px;font-weight:600;padding:3px 12px;border-radius:20px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca"><i class="ti ti-beach" style="font-size:11px"></i> vacances scolaires</span>'
@@ -16946,7 +16948,8 @@ var PARTAGE_TYPES = {
   exercice:  { lbl:'Exercice',  c:'#c2410c', bg:'#ffedd5', emo:'🚒' },
   ceremonie: { lbl:'Cérémonie', c:'#15803d', bg:'#dcfce7', emo:'🎖️' },
   controle:  { lbl:'Contrôle',  c:'#b91c1c', bg:'#fee2e2', emo:'📝' },
-  sortie:    { lbl:'Sortie',    c:'#7e22ce', bg:'#f3e8ff', emo:'🚌' }
+  sortie:    { lbl:'Sortie',    c:'#7e22ce', bg:'#f3e8ff', emo:'🚌' },
+  reunion_info: { lbl:"Réunion d'information", c:'#0f766e', bg:'#ccfbf1', emo:'💬' }
 };
 // Couleurs des grades (JSP 1 blanc, JSP 2 jaune, JSP 3 orange, JSP 4 vert)
 var PARTAGE_GRADES = {
@@ -17206,7 +17209,7 @@ function modalPartagerPlanning() {
 function modalAddPlanning(datePreremplie, idEdition) {
   const e = idEdition != null ? DB.planning.find(x => x.id == idEdition) : null;
   const v = k => escAttr((e && e[k]) || '');
-  const types = [['formation','Formation'],['exercice','Exercice'],['controle','Contrôle'],['ceremonie','Cérémonie'],['sortie','Sortie']];
+  const types = [['formation','Formation'],['exercice','Exercice'],['controle','Contrôle'],['ceremonie','Cérémonie'],['sortie','Sortie'],['reunion_info',"Réunion d'information"]];
   const typeActuel = (e && e.type) || 'formation';
   // un type inconnu (import) reste proposé pour ne pas être perdu
   if (!types.some(t => t[0] === typeActuel)) types.push([typeActuel, libelleTypePlanning(typeActuel)]);
@@ -17489,8 +17492,8 @@ function renderParentAccueil() {
     html2 += '<div class="section-header"><h2><i class="ti ti-calendar" aria-hidden="true"></i> Et ensuite</h2></div>';
     html2 += '<div class="planning-grid">';
     prochains.forEach(p => {
-      const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c'};
-      const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2'};
+      const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8',reunion_info:'#0f766e'};
+      const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff',reunion_info:'#ccfbf1'};
       html2 += '<div class="planning-item">'
         +'<div class="planning-date">'+fmtDate(p.date)+'</div>'
         +'<div style="flex:1"><div class="planning-titre">'+p.titre+'</div>'
@@ -17782,8 +17785,8 @@ function renderParentPlanning(moisActif) {
 
   function countMois(m) { return DB.planning.filter(p=>p.date.startsWith(`${m.an}-${m.num}`)).length; }
 
-  const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8'};
-  const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff'};
+  const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8',reunion_info:'#0f766e'};
+  const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff',reunion_info:'#ccfbf1'};
   const cycleColors = {JSP1:'#7c3aed',JSP2:'#ea580c',JSP3:'#0d9488',JSP4:'#db2777'};
   const cycleBg = {JSP1:'#ede9fe',JSP2:'#ffedd5',JSP3:'#ccfbf1',JSP4:'#fce7f3'};
   const progByCycle = {};
@@ -17855,7 +17858,7 @@ function renderParentPlanning(moisActif) {
   </div>`;
 
   const legende = '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px">'
-    +[['formation','#dbeafe','#2563b0'],['exercice','#fef3c7','#b45309'],['ceremonie','#dcfce7','#166534'],['controle','#fee2e2','#b91c1c'],['sortie','#f3e8ff','#6b21a8']].map(([t,bg,col])=>
+    +[['formation','#dbeafe','#2563b0'],['exercice','#fef3c7','#b45309'],['ceremonie','#dcfce7','#166534'],['controle','#fee2e2','#b91c1c'],['sortie','#f3e8ff','#6b21a8'],['reunion_info','#ccfbf1','#0f766e']].map(([t,bg,col])=>
       '<span style="font-size:12px;font-weight:600;padding:3px 12px;border-radius:20px;background:'+bg+';color:'+col+'">'+libelleTypePlanning(t)+'</span>'
     ).join('')
     +'<span style="font-size:12px;font-weight:600;padding:3px 12px;border-radius:20px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca"><i class="ti ti-beach" style="font-size:11px"></i> vacances scolaires</span>'
@@ -17969,8 +17972,8 @@ function renderAgendaParent(saison) {
 
 // Détail d'une journée (lecture seule, vue parent) — même contenu que la vue admin, avec les liens vers les cours
 function modalJourParent(dateStr) {
-  var typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8'};
-  var typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff'};
+  var typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8',reunion_info:'#0f766e'};
+  var typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff',reunion_info:'#ccfbf1'};
   var evts = DB.planning.filter(function(p){ return p.date === dateStr; });
   var j = (typeof getMyJSP === 'function') ? getMyJSP() : null;
   var cycleEnfant = j ? getCycleJSP(j) : null;
@@ -19122,8 +19125,8 @@ function modalProgrammeAnnuel() {
 
 // ── Détail d'une case du calendrier (événements + programme du jour) ──
 function modalCaseJour(dateStr) {
-  var typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8'};
-  var typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff'};
+  var typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8',reunion_info:'#0f766e'};
+  var typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff',reunion_info:'#ccfbf1'};
   var evts = DB.planning.filter(function(p){ return p.date === dateStr; }).sort(triPlanning);
   var cycles = ['JSP1','JSP2','JSP3','JSP4'];
   var progHtml = '';
@@ -23426,8 +23429,8 @@ function renderHistorique() {
 function showEvtDetail(id) {
   const e = DB.planning.find(x=>x.id==id);
   if (!e) return;
-  const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8'};
-  const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff'};
+  const typeColors = {formation:'#2563b0',exercice:'#b45309',ceremonie:'#166534',controle:'#b91c1c',sortie:'#6b21a8',reunion_info:'#0f766e'};
+  const typeBg = {formation:'#dbeafe',exercice:'#fef3c7',ceremonie:'#dcfce7',controle:'#fee2e2',sortie:'#f3e8ff',reunion_info:'#ccfbf1'};
   const col = typeColors[e.type]||'#374151';
   const bg = typeBg[e.type]||'#f3f4f6';
   const enVacances = estJourVacances(e.date);
