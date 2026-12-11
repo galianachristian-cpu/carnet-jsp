@@ -17838,7 +17838,7 @@ function renderParentPlanning(moisActif) {
       const bg = typeBg[e.type]||'#f3f4f6';
       listeHtml += `<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:white;border-radius:10px;border-left:4px solid ${col};border:.5px solid var(--gris-bord);border-left:4px solid ${col};margin-bottom:8px">
         <div style="min-width:36px;text-align:center;background:${bg};border-radius:6px;padding:4px 6px"><div style="font-size:18px;font-weight:700;color:${col};line-height:1">${e.date.slice(8)}</div></div>
-        <div style="flex:1"><div style="font-size:14px;font-weight:600">${e.titre}</div><div style="font-size:12px;color:var(--gris-txt)"><i class="ti ti-map-pin" style="font-size:12px"></i> ${e.lieu}</div></div>
+        <div style="flex:1"><div style="font-size:14px;font-weight:600">${e.titre}</div><div style="font-size:12px;color:var(--gris-txt)"><i class="ti ti-map-pin" style="font-size:12px"></i> ${e.lieu}</div>${piecesJointesEvtHtml(e, true)}</div>
         <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:${bg};color:${col}">${libelleTypePlanning(e.type)}</span>
       </div>`;
     });
@@ -18000,7 +18000,7 @@ function modalJourParent(dateStr) {
   if (evts.length) {
     evtsHtml = '<div style="margin-bottom:16px">' + evts.map(function(e){
       return '<div style="font-size:13px;background:'+(typeBg[e.type]||'#f3f4f6')+';color:'+(typeColors[e.type]||'#374151')+';border-radius:8px;padding:10px 14px;margin-bottom:6px;font-weight:600">'
-        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(heurePlanning(e)?' · '+heurePlanning(e):'')+((e.lieu && e.lieu.trim())?' — '+escAttr(e.lieu):'')+'</div>';
+        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(heurePlanning(e)?' · '+heurePlanning(e):'')+((e.lieu && e.lieu.trim())?' — '+escAttr(e.lieu):'')+piecesJointesEvtHtml(e, true)+'</div>';
     }).join('') + '</div>';
   }
   var lienHtml = progHtml ? '<p style="font-size:13px;margin-top:6px;margin-bottom:16px"><a href="'+LIEN_COURS_JSP_DRIVE+'" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Ouvrir tous les supports de cours (Google Drive)</a></p>' : '';
@@ -23426,6 +23426,33 @@ function renderHistorique() {
   return html2;
 }
 
+// ── Pièces jointes d'un événement (images ou PDF déposés dans le stockage « planning-images ») ──
+// e.images = [{ nom, path, type: 'pdf' | absent (image), prive: true = équipe seulement }]
+// ou { nom, url: 'documents/xxx.pdf' } pour un fichier publié avec l'appli (dossier documents/ du dépôt)
+function lienPieceJointe(pj) {
+  if (typeof pj.url === 'string') return pj.url;
+  return SUPABASE_URL + '/storage/v1/object/public/planning-images/' + pj.path;
+}
+function piecesJointesEvt(e, pourFamille) {
+  return (Array.isArray(e && e.images) ? e.images : []).filter(function(pj) {
+    if (!pj || (pourFamille && pj.prive)) return false;
+    if (typeof pj.url === 'string') return /^documents\/[\w\-.]+$/.test(pj.url);
+    return typeof pj.path === 'string' && /^[\w\-\/.]+$/.test(pj.path);
+  });
+}
+function piecesJointesEvtHtml(e, pourFamille) {
+  var pjs = piecesJointesEvt(e, pourFamille);
+  if (!pjs.length) return '';
+  return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + pjs.map(function(pj) {
+    var url = lienPieceJointe(pj);
+    var pdf = pj.type === 'pdf' || /\.pdf$/i.test(url);
+    var nom = String(pj.nom || (pdf ? 'Document PDF' : 'Image')).replace(/_/g, ' ');
+    return '<a href="' + escAttr(url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:white;border:1px solid var(--gris-bord);border-radius:8px;font-size:13px;font-weight:600;color:var(--bleu);text-decoration:none">'
+      + '<i class="ti ' + (pdf ? 'ti-file-type-pdf' : 'ti-photo') + '"></i> ' + escTexte(nom)
+      + (pj.prive && !pourFamille ? ' <span style="font-size:11px;color:var(--gris-txt);font-weight:500">(équipe)</span>' : '') + '</a>';
+  }).join('') + '</div>';
+}
+
 function showEvtDetail(id) {
   const e = DB.planning.find(x=>x.id==id);
   if (!e) return;
@@ -23442,6 +23469,7 @@ function showEvtDetail(id) {
       <div style="font-size:14px;color:#374151;margin-bottom:4px"><i class="ti ti-map-pin"></i> ${escTexte(e.lieu || '')}</div>
       <span style="font-size:12px;font-weight:700;padding:3px 12px;border-radius:20px;background:white;color:${col}">${libelleTypePlanning(e.type)}</span>
       ${enVacances ? `<div style="margin-top:10px;font-size:12px;color:#b91c1c"><i class="ti ti-beach"></i> Cet événement tombe pendant les vacances scolaires (${getNomVacances(e.date)})</div>` : ''}
+      ${piecesJointesEvtHtml(e, false)}
     </div>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">Fermer</button>
