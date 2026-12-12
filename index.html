@@ -1975,6 +1975,24 @@ function estSupprimeSync(collection, jspId, date) {
   return !!(l && l.includes(jspId + '|' + dateAbsenceNormalisee(date)));
 }
 
+// ── Motifs d'absence proposés aux familles ──
+// « Maladie / blessure » : certificat médical obligatoire dès la première absence (décision du chef de section).
+// Les anciennes demandes gardent leur motif d'origine (Raison familiale, Autre…) : rien n'est converti.
+const MOTIFS_ABSENCE = [
+  { v: 'Maladie / blessure', certificat: true, aide: "Un certificat médical est obligatoire, dès la première absence. Sans certificat, l'absence est comptée comme non excusée." },
+  { v: 'Rendez-vous médical', aide: 'Seulement pour un rendez-vous impossible à placer en dehors de la séance (spécialiste, examen…). Précisez lequel.' },
+  { v: 'Événement familial important', aide: 'Mariage, décès, naissance… Un repas ou une sortie en famille ne suffit pas.' },
+  { v: 'Activité scolaire obligatoire', aide: 'Examen, sortie ou voyage organisé par l\'établissement scolaire.' },
+  { v: 'Autre', justif: true, aide: "Expliquez précisément la raison. Le chef de section décide si l'absence est excusée." }
+];
+const JUSTIF_MIN = 15; // caractères minimum de l'explication pour « Autre »
+function motifAbsence(v) { return MOTIFS_ABSENCE.find(m => m.v === v) || null; }
+// Une demande « Maladie / blessure » sans certificat ne rend pas l'absence excusée
+function certificatManquant(d) { return !!(d && d.certificatRequis && !d.certificat); }
+function remarqueDemande(d) {
+  return 'Signalée par la famille' + (d.commentaire ? ' : ' + d.commentaire : '') + (certificatManquant(d) ? ' · certificat médical manquant' : (d.certificat ? ' · certificat médical reçu' : ''));
+}
+
 function reparerAbsencesDemandes(db) {
   if (!db || !Array.isArray(db.demandesAbsence) || !Array.isArray(db.absences)) return;
   const supp = (db.suppressionsSync && db.suppressionsSync.absences) || [];
@@ -1983,10 +2001,11 @@ function reparerAbsencesDemandes(db) {
     const k = d.jspId + '|' + dateAbsenceNormalisee(d.date);
     if (supp.includes(k)) return;
     if (db.absences.some(a => a.jspId === d.jspId && dateAbsenceNormalisee(a.date) === dateAbsenceNormalisee(d.date))) return;
+    const exc = !certificatManquant(d);
     db.absences.push({
       id: nextId(db.absences), jspId: d.jspId, saison: getSaisonFromDate(d.date), date: d.date,
-      motif: d.motif, excusee: true, excuse: true, statut: 'excuse',
-      remarque: 'Signalée par la famille' + (d.commentaire ? ' : ' + d.commentaire : ''),
+      motif: d.motif, excusee: exc, excuse: exc, statut: exc ? 'excuse' : 'absent',
+      remarque: remarqueDemande(d),
       origine: 'demande', demandeId: d.id
     });
   });
@@ -2036,8 +2055,13 @@ function fusionnerDemandes(a, b) {
     const prev = map.get(d.id);
     if (!prev) { map.set(d.id, d); return; }
     const traitePrev = prev.statut !== 'en_attente', traiteNew = d.statut !== 'en_attente';
-    if (traiteNew && !traitePrev) map.set(d.id, d);
-    else if (traiteNew && traitePrev && (d.tsTraitement || 0) > (prev.tsTraitement || 0)) map.set(d.id, d);
+    let garde = prev;
+    if (traiteNew && !traitePrev) garde = d;
+    else if (traiteNew && traitePrev && (d.tsTraitement || 0) > (prev.tsTraitement || 0)) garde = d;
+    // Certificat médical déposé par la famille (écrit par le serveur) : on le garde toujours
+    const autre = garde === d ? prev : d;
+    if (autre.certificat && !garde.certificat) garde = Object.assign({}, garde, { certificat: autre.certificat });
+    map.set(d.id, garde);
   });
   return [...map.values()];
 }
@@ -2085,6 +2109,11 @@ async function fusionnerDemandesDepuisCloud() {
         if (DB.absences.some(x => String(x.id) === String(copie.id))) copie.id = nextId(DB.absences);
         DB.absences.push(copie); cles.add(k);
       });
+      row.absences.forEach(a => {
+        if (a.origine !== 'certificat') return;
+        const i = DB.absences.findIndex(x => x.jspId == a.jspId && dateAbsenceNormalisee(x.date) === dateAbsenceNormalisee(a.date) && !x.excusee);
+        if (i >= 0) DB.absences[i] = Object.assign({}, a);
+      });
       normaliserAbsences(DB);
     }
   } catch (e) { /* on sauvegarde quand même */ }
@@ -2126,15 +2155,47 @@ function modalDemandeAbsence(datePreremplie) {
   const demain = new Date(); demain.setDate(demain.getDate() + 1);
   const dateParDefaut = (typeof datePreremplie === 'string' && datePreremplie) ? datePreremplie : dateISOLocale(demain);
   openModal(`<h3><i class="ti ti-calendar-x"></i> Prévenir d'une absence</h3>
-    <p style="font-size:13px;color:var(--gris-txt);margin-bottom:12px">Vous prévenez le chef de section pour <strong>${escTexte(j.prenom)}</strong>. L'absence sera confirmée lors de l'appel.</p>
+    <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px;line-height:1.45">
+      La présence aux séances est <strong>obligatoire</strong>. Une absence n'est excusée que pour une vraie raison, et le chef de section peut la refuser.
+      Au-delà de 3 absences non justifiées, le jeune pourra être radié (règlement intérieur).</div>
+    <p style="font-size:13px;color:var(--gris-txt);margin-bottom:12px">Absence de <strong>${escTexte(j.prenom)}</strong>. Elle sera confirmée lors de l'appel.</p>
     <div class="form-group"><label>Date de la séance</label><input id="da_date" type="date" min="${dateISOLocale(new Date())}" value="${dateParDefaut}"></div>
     <div class="form-group"><label>Raison</label>
-      <select id="da_motif"><option>Maladie</option><option>Rendez-vous médical</option><option>Raison familiale</option><option>Autre</option></select></div>
-    <div class="form-group"><label>Un mot pour le chef (facultatif)</label><textarea id="da_comm" maxlength="300" placeholder="Ex : il a de la fièvre"></textarea></div>
+      <select id="da_motif" onchange="majFormDemandeAbsence()"><option value="">— Choisir la raison —</option>${MOTIFS_ABSENCE.map(m => `<option>${escTexte(m.v)}</option>`).join('')}</select>
+      <div id="da_aide" style="font-size:12px;color:var(--gris-txt);margin-top:6px"></div></div>
+    <div class="form-group" id="da_certif_g" style="display:none"><label>Certificat médical (photo ou PDF)</label>
+      <input id="da_certif" type="file" accept="image/*,application/pdf">
+      <div style="font-size:12px;color:var(--gris-txt);margin-top:6px">Vous pouvez le prendre en photo. Pas encore de certificat ? Envoyez quand même : vous pourrez l'ajouter ensuite depuis cette page. En attendant, l'absence compte comme non excusée.</div></div>
+    <div class="form-group"><label id="da_comm_lbl">Précisions pour le chef (facultatif)</label><textarea id="da_comm" maxlength="300" placeholder="Ex : rendez-vous chez l'orthodontiste à 10 h"></textarea></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:4px 0 10px;cursor:pointer"><input id="da_ok" type="checkbox" style="width:18px;height:18px;flex-shrink:0;margin-top:1px"> Je suis le parent ou le tuteur légal et je confirme que cette raison est exacte.</label>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">Annuler</button>
       <button class="btn-save" id="da_btn" onclick="envoyerDemandeAbsence()">Envoyer</button>
     </div>`);
+}
+function majFormDemandeAbsence() {
+  const m = motifAbsence(document.getElementById('da_motif').value);
+  document.getElementById('da_aide').textContent = m ? m.aide : '';
+  document.getElementById('da_certif_g').style.display = m && m.certificat ? '' : 'none';
+  document.getElementById('da_comm_lbl').textContent = m && m.justif ? 'Expliquez la raison (obligatoire)' : 'Précisions pour le chef (facultatif)';
+}
+
+// Certificat : photo allégée ou PDF, envoyé au serveur qui le range avec les documents du JSP
+async function envoyerCertificatAbsence(demandeId, fichier) {
+  let blob = fichier, mime = fichier.type;
+  if (mime !== 'application/pdf') {
+    if (!/^image\//.test(mime) && !/\.(jpe?g|png|webp|heic|heif)$/i.test(fichier.name)) throw new Error('format');
+    blob = await rhAlleger(fichier); mime = 'image/jpeg';
+  }
+  if (blob.size > 5 * 1024 * 1024) throw new Error('taille');
+  const r = await rhRpc('carnet_certificat_absence', { p_demande: String(demandeId), p_nom: fichier.name, p_mime: mime, p_b64: await rhLireBase64(blob) });
+  const d = (DB.demandesAbsence || []).find(x => String(x.id) === String(demandeId));
+  if (d) d.certificat = { id: r.id, le: new Date().toISOString() };
+  cacheLocal();
+  try { await rafraichirDemandesAbsence(); } catch (e) {}
+}
+function certificatErreurTexte(code) {
+  return ({ format: 'Format refusé : envoyez une photo ou un PDF.', taille: 'Fichier trop lourd (5 Mo maximum).', 'hors-ligne': 'Pas de connexion internet.', introuvable: "Cette absence n'a pas été trouvée. Actualisez la page.", trop: 'Trop de documents pour ce jeune : prévenez le chef de section.' })[code] || 'Le serveur ne répond pas. Réessayez dans un moment.';
 }
 
 async function envoyerDemandeAbsence() {
@@ -2142,14 +2203,20 @@ async function envoyerDemandeAbsence() {
   if (!j) return;
   const date = document.getElementById('da_date').value;
   const motif = document.getElementById('da_motif').value;
+  const m = motifAbsence(motif);
   const commentaire = document.getElementById('da_comm').value.trim().slice(0, 300);
+  const fichier = m && m.certificat ? (document.getElementById('da_certif').files || [])[0] : null;
   if (!date) { showToast("Merci de choisir la date de l'absence", true); return; }
   if (date < dateISOLocale(new Date())) { showToast("La date doit être aujourd'hui ou plus tard", true); return; }
+  if (!m) { showToast('Merci de choisir la raison de l\'absence', true); return; }
+  if (m.justif && commentaire.length < JUSTIF_MIN) { showToast('Merci d\'expliquer la raison en une phrase', true); document.getElementById('da_comm').focus(); return; }
+  if (!document.getElementById('da_ok').checked) { showToast('Merci de cocher la case de confirmation', true); return; }
+  if (m.certificat && !fichier && !confirm("Sans certificat médical, l'absence sera comptée comme NON excusée.\n\nVous pourrez ajouter le certificat plus tard depuis la page Absences.\n\nEnvoyer quand même ?")) return;
   const btn = document.getElementById('da_btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
   const demande = {
     id: Date.now(), jspId: j.id, prenom: j.prenom, nom: j.nom, promotion: j.promotion,
-    date, motif, commentaire, ts: Date.now(), statut: 'en_attente'
+    date, motif, commentaire, ts: Date.now(), statut: 'en_attente', certificatRequis: !!m.certificat
   };
   let doublon = false;
   try {
@@ -2165,13 +2232,43 @@ async function envoyerDemandeAbsence() {
     });
     DB.demandesAbsence = fusionnerDemandes(DB.demandesAbsence, r.cloud.demandesAbsence);
     cacheLocal();
-    closeModal();
-    showToast(doublon ? 'Cette absence a déjà été signalée.' : "✅ Absence signalée. Le chef de section est prévenu.");
-    showSection('parent-absences');
   } catch (e) {
     if (btn) { btn.disabled = false; btn.textContent = 'Envoyer'; }
     showToast("Envoi impossible pour le moment. Vérifiez votre connexion et réessayez.", true);
+    return;
   }
+  if (doublon) { closeModal(); showToast('Cette absence a déjà été signalée.'); showSection('parent-absences'); return; }
+  let msg = "✅ Absence signalée. Le chef de section est prévenu.", erreur = false;
+  if (fichier) {
+    if (btn) btn.textContent = 'Envoi du certificat…';
+    try { await envoyerCertificatAbsence(demande.id, fichier); msg = '✅ Absence signalée avec le certificat médical.'; }
+    catch (e) { erreur = true; msg = "Absence signalée, mais le certificat n'est pas parti : " + certificatErreurTexte(e.message) + ' Ajoutez-le depuis la page Absences.'; }
+  } else if (m.certificat) {
+    erreur = true; msg = 'Absence signalée. Pensez à ajouter le certificat médical : sans lui, elle reste non excusée.';
+  }
+  closeModal();
+  showToast(msg, erreur);
+  showSection('parent-absences');
+}
+
+// Ajouter le certificat après coup (depuis la page Absences du parent)
+function modalCertificatAbsence(demandeId) {
+  const d = (DB.demandesAbsence || []).find(x => String(x.id) === String(demandeId));
+  if (!d) return;
+  openModal(`<h3><i class="ti ti-file-certificate"></i> Certificat médical</h3>
+    <p style="font-size:13px;color:var(--gris-txt);margin-bottom:12px">Absence du <strong>${fmtDate(d.date)}</strong>. Dès que le certificat est reçu, l'absence passe en excusée.</p>
+    <div class="form-group"><label>Photo ou PDF du certificat</label><input id="cm_fichier" type="file" accept="image/*,application/pdf"></div>
+    <div id="cm_statut" style="font-size:13px;margin:6px 0"></div>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button>
+      <button class="btn-save" id="cm_btn" onclick="validerCertificatAbsence('${escTexte(String(d.id))}')"><i class="ti ti-upload"></i> Envoyer</button></div>`);
+}
+async function validerCertificatAbsence(demandeId) {
+  const f = (document.getElementById('cm_fichier').files || [])[0], st = document.getElementById('cm_statut'), btn = document.getElementById('cm_btn');
+  if (!f) { st.textContent = 'Choisissez une photo ou un PDF.'; return; }
+  btn.disabled = true; st.style.color = ''; st.textContent = 'Envoi…';
+  try { await envoyerCertificatAbsence(demandeId, f); }
+  catch (e) { btn.disabled = false; st.style.color = 'var(--rouge)'; st.textContent = certificatErreurTexte(e.message); return; }
+  closeModal(); showToast('✅ Certificat reçu. Merci !'); showSection('parent-absences');
 }
 
 function renderDemandesParent(j) {
@@ -2184,13 +2281,25 @@ function renderDemandesParent(j) {
   const list = (DB.demandesAbsence || []).filter(d => d.jspId == j.id)
     .sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 5);
   if (!list.length) return '';
+  const certif = d => !d.certificatRequis || d.statut === 'annulee_presente' ? ''
+    : d.certificat ? '<div style="font-size:12px;color:#15803d;margin-top:4px">📎 Certificat médical reçu</div>'
+    : `<div style="font-size:12px;color:#b91c1c;margin-top:4px">⚠️ Certificat médical manquant : absence non excusée</div>
+       <button class="btn-save" style="padding:4px 10px;font-size:12px;margin-top:4px" onclick="modalCertificatAbsence('${escTexte(String(d.id))}')"><i class="ti ti-upload"></i> Ajouter le certificat</button>`;
   return `<div class="table-card" style="margin-bottom:16px"><table>
     <thead><tr><th>Absence signalée pour le</th><th>Raison</th><th>Suite donnée</th></tr></thead>
-    <tbody>${list.map(d => `<tr><td>${fmtDate(d.date)}</td><td>${escTexte(d.motif)}</td><td style="font-size:13px">${libelles[d.statut] || ''}</td></tr>`).join('')}</tbody>
+    <tbody>${list.map(d => `<tr><td>${fmtDate(d.date)}</td><td>${escTexte(d.motif)}${certif(d)}</td><td style="font-size:13px">${certificatManquant(d) && d.statut === 'refusee' ? 'Non excusée : certificat attendu' : (libelles[d.statut] || '')}</td></tr>`).join('')}</tbody>
   </table></div>`;
 }
 
 // ── Côté chef / comptes avec accès Absences ──
+// Certificat médical : visible seulement par l'admin et les comptes ayant l'accès « fiche-rh » (donnée de santé)
+function certificatChefHtml(d) {
+  if (!d || !d.certificatRequis) return '';
+  if (!d.certificat) return ' <span class="badge badge-rouge" title="Absence non excusée tant que la famille n\'a pas envoyé le certificat">Sans certificat</span>';
+  return peutFicheRH()
+    ? ` <button class="an-btn" style="padding:2px 8px;font-size:12px" onclick="rhOuvrir('${escTexte(String(d.certificat.id))}')">📎 Voir le certificat</button>`
+    : ' <span class="badge badge-vert">📎 Certificat reçu</span>';
+}
 function blocDemandesAbsence() {
   const en = (DB.demandesAbsence || []).filter(d => d.statut === 'en_attente')
     .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -2199,7 +2308,7 @@ function blocDemandesAbsence() {
     <div style="font-weight:700;color:#1e40af;font-size:14px;margin-bottom:4px">📩 ${en.length} absence${en.length > 1 ? 's' : ''} annoncée${en.length > 1 ? 's' : ''} par les familles</div>
     <div style="font-size:12px;color:var(--gris-txt);margin-bottom:10px">Elles sont confirmées lors de l'appel. Si l'enfant vient finalement, il suffit de le marquer présent.</div>
     ${en.map(d => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:white;border:1px solid #dbeafe;border-radius:8px;padding:8px 12px;margin-bottom:6px">
-      <div style="flex:1;min-width:200px"><strong>${escTexte(d.prenom)} ${escTexte(d.nom)}</strong> · ${fmtDate(d.date)} · ${escTexte(d.motif)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">« ${escTexte(d.commentaire)} »</div>` : ''}</div>
+      <div style="flex:1;min-width:200px"><strong>${escTexte(d.prenom)} ${escTexte(d.nom)}</strong> · ${fmtDate(d.date)} · ${escTexte(d.motif)}${certificatChefHtml(d)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">« ${escTexte(d.commentaire)} »</div>` : ''}</div>
       <button class="btn-save" style="padding:5px 12px;font-size:12px" onclick="traiterDemandeAbsence(${d.id},'validee')">Enregistrer maintenant</button>
       <button class="btn-cancel" style="padding:5px 12px;font-size:12px" onclick="traiterDemandeAbsence(${d.id},'refusee')">Refuser</button>
     </div>`).join('')}
@@ -2208,7 +2317,8 @@ function blocDemandesAbsence() {
 
 async function traiterDemandeAbsence(id, statut) {
   if (!(DB.demandesAbsence || []).find(x => x.id === id)) return;
-  if (statut === 'validee' && !confirm("Enregistrer cette absence maintenant ?\nSi l'enfant vient finalement, il faudra la supprimer à la main. Le plus simple est de laisser l'appel la confirmer.")) return;
+  if (statut === 'validee' && !confirm("Enregistrer cette absence maintenant ?\nSi l'enfant vient finalement, il faudra la supprimer à la main. Le plus simple est de laisser l'appel la confirmer."
+    + (certificatManquant((DB.demandesAbsence || []).find(x => x.id === id)) ? "\n\nPas encore de certificat médical : elle sera comptée NON excusée. Elle passera en excusée toute seule quand la famille déposera le certificat." : ''))) return;
   if (statut === 'refusee' && !confirm("Refuser cette demande ? La famille verra « Non retenue ».")) return;
   try {
     const r = await majCloudAtomique(cloud => {
@@ -2219,10 +2329,11 @@ async function traiterDemandeAbsence(id, statut) {
         if (!cloud.absences) cloud.absences = [];
         const existe = cloud.absences.some(a => a.jspId === d.jspId && a.date === d.date);
         if (!existe) {
+          const exc = !certificatManquant(d);
           cloud.absences.push({
             id: nextId(cloud.absences), jspId: d.jspId, saison: getSaisonFromDate(d.date), date: d.date,
-            motif: d.motif, excusee: true, excuse: true, statut: 'excuse',
-            remarque: 'Signalée par la famille' + (d.commentaire ? ' : ' + d.commentaire : ''),
+            motif: d.motif, excusee: exc, excuse: exc, statut: exc ? 'excuse' : 'absent',
+            remarque: remarqueDemande(d),
             origine: 'demande', demandeId: d.id
           });
         }
@@ -5423,6 +5534,7 @@ const DOCS_RH_TYPES = [
   { key: 'ficheRH', label: 'Fiche RH SDIS 34 signée', attendu: 3, etape: 'ficheRH' },
   { key: 'hepb', label: 'Vaccination hépatite B', attendu: 4, etape: 'hepb' },
   { key: 'pv', label: 'PV / attestation de formation (ARI, SAP, caisson…)', attendu: 4 },
+  { key: 'certifAbsence', label: "Certificat médical d'absence (déposé par la famille)" },
   { key: 'autre', label: 'Autre document' }
 ];
 let rhDocs = null, rhErreur = null, rhCharge = null;
@@ -8001,7 +8113,7 @@ function blocHistoriqueDemandes(toutesSaisons) {
         return `<tr>
           <td style="white-space:nowrap">${fmtDate(d.date)}</td>
           <td><strong>${escTexte(d.prenom || '')} ${escTexte(d.nom || '')}</strong></td>
-          <td>${escTexte(d.motif || '')}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">${escTexte(d.commentaire)}</div>` : ''}</td>
+          <td>${escTexte(d.motif || '')}${certificatChefHtml(d)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">${escTexte(d.commentaire)}</div>` : ''}</td>
           <td>${d.statut === 'validee' ? '<span class="badge badge-vert">Validée</span>' : '<span class="badge badge-rouge">Refusée</span>'}</td>
           <td style="font-size:13px;white-space:nowrap">${quand}${par ? `<div style="font-size:12px;color:var(--gris-txt)">${par}</div>` : ''}</td>
           <td style="font-size:13px">${d.statut !== 'validee' ? '—' : presente ? '✅ oui' : '<span style="color:var(--rouge)">supprimée</span>'}</td>
