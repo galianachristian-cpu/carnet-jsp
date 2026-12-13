@@ -3,13 +3,29 @@
 //   est téléchargée en arrière-plan ; si elle a changé, la page propose « Actualiser ».
 // - Bibliothèques des CDN (PDF, Excel, icônes, polices) : gardées sur l'appareil.
 // - Données (Supabase) : jamais mises en cache, toujours demandées au serveur.
+// - Hors ligne : tout ce qu'il faut pour ouvrir le carnet sans réseau est gardé dès l'installation
+//   (les saisies faites sans réseau sont gardées par la page elle-même, voir « HORS LIGNE » dans index.html).
 const CACHE = 'carnet-jsp-v1';
 const CDN = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const BASE = new URL('./', self.location).pathname; // « /carnet-jsp/ »
 
+// Fichiers du carnet et bibliothèques indispensables, gardés dès l'installation
+const PAGES = ['index.html', 'revision.html', 'animation-seed.js', 'manifest.json'];
+const LIBS = [
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.0/dist/umd/supabase.js',
+  'https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css',
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'
+];
+
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.add(BASE + 'index.html')).catch(() => {}));
+  // chaque fichier à part : un fichier qui ne répond pas n'empêche pas les autres d'être gardés
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all([
+    ...PAGES.map(p => c.match(BASE + p).then(deja => deja || c.add(BASE + p)).catch(() => {})),
+    ...LIBS.map(u => c.match(u).then(deja => deja || fetch(u).then(r => { if (r.ok) return c.put(u, r); })).catch(() => {}))
+  ])));
 });
 
 self.addEventListener('activate', e => {
