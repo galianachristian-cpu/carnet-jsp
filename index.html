@@ -1680,10 +1680,15 @@ function mdpAChangerEnCours() {
 }
 async function cloudLire(champs) {
   if (!supabaseClient || !identifiants) throw new Error('hors-ligne');
+  if (hlArret) throw new Error('identifiants'); // mot de passe déjà refusé : on n'insiste pas (blocage du compte)
   const { data, error } = await supabaseClient.rpc('carnet_lire',
     { p_login: identifiants.login, p_pass: identifiants.pass, p_champs: champs || null });
   if (error) throw error;
-  if (!data || !data.ok) { if (data && data.erreur === 'mdp_a_changer' && currentUser) mdpAChangerEnCours(); throw new Error((data && data.erreur) || 'lecture'); }
+  if (!data || !data.ok) {
+    if (data && data.erreur === 'mdp_a_changer' && currentUser) mdpAChangerEnCours();
+    if (data && (data.erreur === 'identifiants' || data.erreur === 'bloque') && currentUser && modeHorsLigne) hlMotDePasseRefuse();
+    throw new Error((data && data.erreur) || 'lecture');
+  }
   return data; // { data, updated_at, compte }
 }
 async function cloudEcrire(contenu, siTs) {
@@ -1778,9 +1783,16 @@ function fusionListes(base, local, cloud, profondeur, cle) {
   const B = index(base), L = index(local), C = index(cloud);
   const ordre = cloud.map(x => String(x.id));
   local.forEach(x => { const k = String(x.id); if (!C.has(k)) ordre.push(k); });
+  // Fiche du cloud déjà recopiée ici sous un autre numéro (ex. absence reprise de l'appli d'appel) : pas de doublon
+  const sansId = x => { const c = Object.assign({}, x); delete c.id; return canonJSON(c); };
+  const nouveauxCloud = new Set(cloud.filter(x => !B.has(String(x.id))).map(sansId));
   const out = [], aRenumeroter = [];
   ordre.forEach(k => {
     const b = B.get(k), l = L.get(k), c = C.get(k);
+    if (b === undefined && l !== undefined && (c === undefined || canonJSON(l) !== canonJSON(c)) && nouveauxCloud.has(sansId(l))) {
+      if (c !== undefined) out.push(c);
+      return;
+    }
     if (b === undefined && l !== undefined && c !== undefined && canonJSON(l) !== canonJSON(c) && cle !== 'jsps' && cle !== 'users') {
       out.push(c); aRenumeroter.push(l); return;
     }
@@ -1793,6 +1805,16 @@ function fusionListes(base, local, cloud, profondeur, cle) {
     else copie.id = String(l.id) + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     out.push(copie);
   });
+  // Absences et retards : une seule fiche par JSP et par jour (celle d'ici l'emporte)
+  if (cle === 'absences' || cle === 'retards') {
+    const ici = new Set(local.map(x => String(x.id))), parCle = new Map();
+    out.forEach(x => {
+      const k = x.jspId + '|' + dateAbsenceNormalisee(x.date), deja = parCle.get(k);
+      if (!deja || (!ici.has(String(deja.id)) && ici.has(String(x.id)))) parCle.set(k, x);
+    });
+    const gardes = new Set(parCle.values());
+    return out.filter(x => gardes.has(x));
+  }
   return out;
 }
 
@@ -1865,8 +1887,8 @@ function hlMemoriserAttente() {
   };
   hlEcritureEnCours = hlEcritureEnCours.then(() => hlIDB('ecrire', 'attente', rec)).then(() => {
     localStorage.setItem(HL_MARQUE, JSON.stringify({ login, depuis }));
+    hlBandeau();
   }).catch(() => { /* IndexedDB indisponible : il reste la copie locale */ });
-  hlBandeau();
   return hlEcritureEnCours;
 }
 // Envoi réussi : plus rien en attente pour ce compte
@@ -2384,7 +2406,12 @@ async function rafraichirDemandesAbsence() {
     const avant = JSON.stringify([DB.demandesAbsence || [], DB.absences || [], DB.demandesAttestation || []]);
     DB.demandesAbsence = fusionnerDemandes(DB.demandesAbsence, row.demandes);
     DB.demandesAttestation = fusionnerDemandes(DB.demandesAttestation, lu.data.demandesAttestation);
-    if (Array.isArray(row.absences)) { DB.absences = row.absences; normaliserAbsences(DB); }
+    if (Array.isArray(row.absences)) {
+      // Fusion avec ce qui a été saisi ici (sans réseau par exemple) au lieu de tout remplacer
+      const base = cloudBase ? (JSON.parse(cloudBase.json).absences || []) : [];
+      DB.absences = cloudBase ? fusion3(base, DB.absences || [], row.absences, 1, 'absences') : row.absences;
+      normaliserAbsences(DB);
+    }
     if (JSON.stringify([DB.demandesAbsence || [], DB.absences || [], DB.demandesAttestation || []]) !== avant) {
       cacheLocal();
       majBadgeDemandesAbsence();
@@ -2767,7 +2794,7 @@ async function syncAbsencesFromAppel(silencieux) {
 // Seulement pour les comptes qui voient les absences.
 let dernierSyncAppelAuto = 0;
 function syncAppelAuto(forcer) {
-  if (!currentUser || !identifiants || !peutVoirAbsences()) return;
+  if (!currentUser || !identifiants || hlArret || !peutVoirAbsences()) return;
   if (!forcer && Date.now() - dernierSyncAppelAuto < 5 * 60 * 1000) return;
   dernierSyncAppelAuto = Date.now();
   syncAbsencesFromAppel(true).catch(() => {});
