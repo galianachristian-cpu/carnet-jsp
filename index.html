@@ -19326,9 +19326,26 @@ function getProgrammeAnnuelCycle(cycle) {
     var d = dates.find(function(x){ return x >= it.date; }) || dates[dates.length-1];
     map[d].push(it);
   });
+  // Échanges demandés par le chef de section : deux cours d'un même niveau changent de dimanche.
+  (PROGRAMME_ECHANGES[cycle] || []).forEach(function(ech) {
+    var da = null, db = null, ia = -1, ib = -1;
+    Object.keys(map).forEach(function(d) {
+      map[d].forEach(function(it, i) {
+        if (it.item === ech[0]) { da = d; ia = i; }
+        if (it.item === ech[1]) { db = d; ib = i; }
+      });
+    });
+    if (da && db && da !== db) { var tmp = map[da][ia]; map[da][ia] = map[db][ib]; map[db][ib] = tmp; }
+  });
   return map; // date -> [items]
 }
 var PROGRAMME_ANCRE_SEQUENTIEL = '2026-10-04';
+// Pas de moyen élévateur aérien au CIS : le MEA passe après, en cours théorique (13/12/2026),
+// et le sauvetage / mise en sécurité, faisable avec les moyens du CIS, prend sa place.
+// On échange par nom (jamais en déplaçant les lignes : le livret repère chaque cours par sa position).
+var PROGRAMME_ECHANGES = {
+  JSP4: [["Établissement sur un moyen élévateur aérien", "Sauvetage, mise en sécurité, confinement, évacuation"]]
+};
 function renderProgrammeAnnuel() {
   var cycles = ['JSP1','JSP2','JSP3','JSP4'];
   var progByCycle = {};
