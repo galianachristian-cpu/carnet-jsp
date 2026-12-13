@@ -5587,8 +5587,12 @@ function rhHtml() {
   const alerte = rhErreur ? `<div class="card" style="border-left:4px solid var(--orange);margin-bottom:12px"><i class="ti ti-wifi-off"></i> ${e(rhErreur)} <button class="an-btn" onclick="rhCharger(true)">Réessayer</button></div>` : '';
   if (!j) {
     const jsps = (DB.jsps || []).slice().sort((a, b) => gradeNum(a.promotion) - gradeNum(b.promotion) || (a.nom || '').localeCompare(b.nom || ''));
-    const nbFam = famNbAVerifier(null);
-    return tete + alerte + (nbFam ? `<div class="card" style="border-left:4px solid var(--rouge);margin-bottom:12px"><i class="ti ti-bell"></i> <b>${nbFam} envoi${nbFam > 1 ? 's' : ''} des familles à vérifier</b> (pièces ou modifications du profil) : ouvre les fiches marquées en rouge.</div>` : '') + `<p class="an-small an-muted" style="margin:-4px 0 12px"><i class="ti ti-lock"></i> Une fiche par jeune : identité, parcours, étapes de formation et documents scannés. Réservé à l'encadrement : les familles ne voient pas ces documents. Ils sont effacés si le JSP quitte la section.</p>
+    const nbFam = famNbAVerifier(null), tab = window._rhVue === 'tableau';
+    const bascule = `<div style="display:flex;gap:6px;margin-bottom:12px" role="group" aria-label="Affichage">
+      <button class="${tab ? 'an-btn' : 'btn-add'}" style="min-height:44px" onclick="window._rhVue='cartes';showSection('fiche-rh')"><i class="ti ti-layout-grid"></i> Fiches</button>
+      <button class="${tab ? 'btn-add' : 'an-btn'}" style="min-height:44px" onclick="window._rhVue='tableau';showSection('fiche-rh')"><i class="ti ti-table"></i> Pièces manquantes</button></div>`;
+    if (tab) return tete + alerte + bascule + rhTableauHtml(jsps);
+    return tete + alerte + bascule + (nbFam ? `<div class="card" style="border-left:4px solid var(--rouge);margin-bottom:12px"><i class="ti ti-bell"></i> <b>${nbFam} envoi${nbFam > 1 ? 's' : ''} des familles à vérifier</b> (pièces ou modifications du profil) : ouvre les fiches marquées en rouge.</div>` : '') + `<p class="an-small an-muted" style="margin:-4px 0 12px"><i class="ti ti-lock"></i> Une fiche par jeune : identité, parcours, étapes de formation et documents scannés. Réservé à l'encadrement : les familles ne voient pas ces documents. Ils sont effacés si le JSP quitte la section.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">${jsps.map(x => {
         const et = etapesJSP(x), att = rhDocs ? rhAttendues(x) : [], manq = att.filter(a => !a.ok).length, nbDocs = rhDocsJSP(x.id).length;
         return `<button class="card" style="text-align:left;cursor:pointer;border:1px solid var(--gris-bord);padding:12px;min-height:44px" onclick="ouvrirFicheRH(${x.id})">
@@ -5699,6 +5703,48 @@ function habMajTailles(jspId, valeurs) {
   entry.maj = new Date().toLocaleDateString('fr-FR');
   if (idx >= 0) DB.habillement[idx] = entry; else DB.habillement.push(entry);
   return true;
+}
+// ── Vue « Pièces manquantes » : tableau JSP × pièces, une pastille de couleur par case ──
+const RH_COURT = { identite: 'Identité', secu: 'Sécu', autorisation: 'Autor. parent.', droitImage: 'Droit image', contratEngagement: 'Contrat', certificat: 'Certif. médical',
+  vaccins: 'Vaccins', psc1: 'PSC1', natation: 'Natation', aptitudeSP: 'Aptitude SP', ficheRH: 'Fiche RH', hepb: 'Hépatite B', pv: 'PV formation' };
+const RH_PASTILLES = {
+  ok: { c: '#166534', bg: '#dcfce7', t: '✓', l: 'Au dossier' },
+  verif: { c: '#92400e', bg: '#fef3c7', t: '⏳', l: 'Envoyé par la famille, à vérifier' },
+  refuse: { c: '#991b1b', bg: '#fee2e2', t: '↺', l: 'Refusé, la famille doit renvoyer' },
+  manque: { c: '#991b1b', bg: '#fee2e2', t: '✗', l: 'Manquant' },
+  pasEncore: { c: '#9ca3af', bg: 'transparent', t: '·', l: 'Pas encore demandé à ce grade' }
+};
+function rhEtatPiece(j, a) {
+  if (a.ok) return 'ok';
+  if (a.verif) return 'verif';
+  return (DB.docsFamille || []).some(x => x.jspId == j.id && x.type === a.t.key && x.statut === 'refuse') ? 'refuse' : 'manque';
+}
+function rhTableauHtml(jsps) {
+  const e = escTexte;
+  if (rhDocs === null) return '<p class="an-muted">Chargement des documents…</p>';
+  const types = DOCS_RH_TYPES.filter(t => t.attendu);
+  const lignes = jsps.map(j => {
+    const att = rhAttendues(j), parType = {}; att.forEach(a => { parType[a.t.key] = rhEtatPiece(j, a); });
+    return { j, parType, manque: Object.values(parType).filter(v => v === 'manque' || v === 'refuse').length, verif: Object.values(parType).filter(v => v === 'verif').length };
+  });
+  const totManque = lignes.reduce((n, l) => n + l.manque, 0), totVerif = lignes.reduce((n, l) => n + l.verif, 0), complets = lignes.filter(l => !l.manque && !l.verif).length;
+  const pastille = k => { const p = RH_PASTILLES[k]; return `<span title="${e(p.l)}" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:${p.bg};color:${p.c};font-weight:700;font-size:15px">${p.t}</span>`; };
+  const resume = (n, txt, couleur) => `<div class="card" style="flex:1;min-width:140px;text-align:center;padding:10px"><div style="font-size:26px;font-weight:800;color:${couleur}">${n}</div><div class="an-small">${txt}</div></div>`;
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${resume(totManque, 'pièce' + (totManque > 1 ? 's' : '') + ' manquante' + (totManque > 1 ? 's' : ''), totManque ? 'var(--rouge)' : 'var(--vert)')}
+      ${resume(totVerif, 'à vérifier', totVerif ? '#b45309' : 'var(--vert)')}
+      ${resume(complets + '/' + lignes.length, 'dossiers complets', 'var(--vert)')}</div>
+    <div class="an-small" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px">${['ok', 'verif', 'refuse', 'manque', 'pasEncore'].map(k => `<span style="display:inline-flex;align-items:center;gap:4px">${pastille(k)} ${e(RH_PASTILLES[k].l)}</span>`).join('')}</div>
+    <div class="an-scroll" style="max-height:70vh"><table class="an-table" style="border-collapse:separate;border-spacing:0">
+      <thead><tr><th style="position:sticky;left:0;top:0;background:var(--bleu);color:#fff;z-index:2;min-width:140px">JSP</th>
+        ${types.map(t => `<th style="position:sticky;top:0;background:var(--bleu);color:#fff;text-align:center;font-size:12px;min-width:58px" title="${e(t.label)}">${e(RH_COURT[t.key] || t.label)}</th>`).join('')}
+        <th style="position:sticky;top:0;background:var(--bleu);color:#fff;text-align:center">Manque</th></tr></thead>
+      <tbody>${lignes.map(l => `<tr class="ligne-cliquable" style="cursor:pointer" onclick="ouvrirFicheRH(${l.j.id})">
+        <td style="position:sticky;left:0;background:var(--blanc);z-index:1"><b>${e(l.j.prenom)} ${e(l.j.nom)}</b><div class="an-small an-muted">${e(l.j.promotion || '')}</div></td>
+        ${types.map(t => `<td style="text-align:center">${pastille(l.parType[t.key] || 'pasEncore')}</td>`).join('')}
+        <td style="text-align:center;font-weight:800;color:${l.manque ? 'var(--rouge)' : 'var(--vert)'}">${l.manque || '✓'}</td></tr>`).join('') || `<tr><td colspan="${types.length + 2}" class="an-muted">Aucun JSP.</td></tr>`}</tbody>
+    </table></div>
+    <p class="an-small an-muted" style="margin-top:8px">Touche une ligne pour ouvrir la fiche du JSP et ajouter ou vérifier ses pièces.</p>`;
 }
 // ── Ajout d'un document (photo ou PDF) ──
 function rhChoisirFichier(jspId) {
