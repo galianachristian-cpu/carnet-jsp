@@ -19340,11 +19340,15 @@ function getProgrammeAnnuelCycle(cycle) {
   return map; // date -> [items]
 }
 var PROGRAMME_ANCRE_SEQUENTIEL = '2026-10-04';
-// Pas de moyen élévateur aérien au CIS : le MEA passe après, en cours théorique (13/12/2026),
-// et le sauvetage / mise en sécurité, faisable avec les moyens du CIS, prend sa place.
+// Pas de moyen élévateur aérien au CIS (et il n'y en aura pas) : les cours qui en demandent un
+// deviennent théoriques et passent plus tard, un cours faisable avec les moyens du CIS prend leur place.
+// 13/12/2026 : MEA ⇄ sauvetage / mise en sécurité. 17/01/2027 : échelle aérienne ⇄ calage et protection des biens.
 // On échange par nom (jamais en déplaçant les lignes : le livret repère chaque cours par sa position).
 var PROGRAMME_ECHANGES = {
-  JSP4: [["Établissement sur un moyen élévateur aérien", "Sauvetage, mise en sécurité, confinement, évacuation"]]
+  JSP4: [
+    ["Établissement sur un moyen élévateur aérien", "Sauvetage, mise en sécurité, confinement, évacuation"],
+    ["Evolution sur une échelle aérienne", "Matériel de calage temporaire et de protection des biens"]
+  ]
 };
 function renderProgrammeAnnuel() {
   var cycles = ['JSP1','JSP2','JSP3','JSP4'];
