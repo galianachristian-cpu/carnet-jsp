@@ -2,7 +2,7 @@
 
 _Générée par `node outils/carte.cjs`, ne pas modifier à la main. Numéros de ligne : début de chaque section._
 
-# index.html : 86 sections, 1083 fonctions
+# index.html : 86 sections, 1096 fonctions
 
 ## Début du fichier (HTML et CSS) · ligne 1
 - HEADER
@@ -453,10 +453,11 @@ Fonctions : `habTypeLabel`, `modalMouvementHabillement`, `updateMvtTailleOptions
 
 ## INSCRIPTIONS EN LIGNE (page publique inscription.html) · ligne 25860
 - Partage WhatsApp du QR code d'inscription : image (QR + blason + lien) + message
+- Dossier d'inscription papier : envoi aux nouveaux JSP 1, au cas par cas (jamais automatique)
 - Dossier d'une demande
 - E-mail « candidature retenue » : préparé, relu et envoyé à la main (jamais automatique)
 
-Fonctions : `inscCle`, `inscPeutVoir`, `inscAppel`, `inscRafraichirEcran`, `inscCharger`, `inscMajBadgeLocal`, `inscMajBadge`, `inscEnregistrerCle`, `inscLienPublic`, `inscAge`, `inscNbPieces`, `inscDateHeure`, `renderInscriptions`, `nb`, `onglet`, `inscQRAvecLogo`, `inscDessinerQR`, `inscCopierLien`, `inscImprimerAffiche`, `inscTextePartage`, `inscImageQR`, `inscPartagerWhatsApp`, `inscWhatsAppTexte`, `inscChangerConfig`, `inscOuvrir`, `ouiNon`, `ligne`, `titre`, `vide`, `inscMajPieces`, `inscEnregistrerNote`, `inscLoginFamille`, `inscSansAccent`, `inscValider`, `telDe`, `contact`, `inscModalEmailRetenue`, `inscModalEmailRefus`, `inscModalEmail`, `inscEnvoyerEmail`, `inscRefuser`, `inscRemettre`, `inscSupprimer`
+Fonctions : `inscCle`, `inscPeutVoir`, `inscAppel`, `inscRafraichirEcran`, `inscCharger`, `inscMajBadgeLocal`, `inscMajBadge`, `inscEnregistrerCle`, `inscLienPublic`, `inscAge`, `inscNbPieces`, `inscDateHeure`, `renderInscriptions`, `nb`, `onglet`, `inscQRAvecLogo`, `inscDessinerQR`, `inscCopierLien`, `inscImprimerAffiche`, `inscTextePartage`, `inscImageQR`, `inscPartagerWhatsApp`, `inscWhatsAppTexte`, `dossierInscLien`, `dossierInscJSP`, `dossierInscEtatTexte`, `renderDossierInscCarte`, `dossierInscCopierLien`, `dossierInscMarquer`, `dossierInscAnnuler`, `dossierInscMessage`, `dossierInscEmail`, `dossierInscEnvoyerEmail`, `dossierInscTexteWhatsApp`, `dossierInscWhatsApp`, `dossierInscOuvrirWA`, `inscChangerConfig`, `inscOuvrir`, `ouiNon`, `ligne`, `titre`, `vide`, `inscMajPieces`, `inscEnregistrerNote`, `inscLoginFamille`, `inscSansAccent`, `inscValider`, `telDe`, `contact`, `inscModalEmailRetenue`, `inscModalEmailRefus`, `inscModalEmail`, `inscEnvoyerEmail`, `inscRefuser`, `inscRemettre`, `inscSupprimer`
 
 # revision.html : 5 sections, 125 fonctions
 

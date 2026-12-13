@@ -25978,7 +25978,8 @@ function renderInscriptions() {
         <input type="password" id="insc_cle" placeholder="Clé" style="flex:1;padding:9px;border:1px solid var(--gris-bord);border-radius:8px;font-size:14px" onkeydown="if(event.key==='Enter')inscEnregistrerCle()">
         <button class="btn-add" onclick="inscEnregistrerCle()"><i class="ti ti-check"></i> Valider</button>
       </div>
-    </div>`;
+    </div>
+    ${renderDossierInscCarte()}`;
   }
 
   if (!INSC.chargeLe && !INSC.enCours) setTimeout(() => inscCharger(true), 0);
@@ -26026,6 +26027,8 @@ function renderInscriptions() {
       <div><button class="btn-cancel" style="padding:4px 10px;font-size:12px;margin-top:6px" onclick="inscWhatsAppTexte()"><i class="ti ti-message"></i> Envoyer le lien seul</button></div>
     </div>
   </div>
+
+  ${renderDossierInscCarte()}
 
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
     ${onglet('en_attente', 'En attente')} ${onglet('validee', 'Validées')} ${onglet('refusee', 'Refusées')}
@@ -26151,6 +26154,181 @@ async function inscPartagerWhatsApp() {
   showNotifToast('Image téléchargée et message copié : joins-les dans WhatsApp');
 }
 function inscWhatsAppTexte() { window.open('https://wa.me/?text=' + encodeURIComponent(inscTextePartage()), '_blank'); }
+
+// ── Dossier d'inscription papier : envoi aux nouveaux JSP 1, au cas par cas (jamais automatique) ──
+// Le PDF vierge est publié avec l'appli (documents/). Le suivi est gardé dans la fiche JSP :
+// j.dossierInscription = { date: 'AAAA-MM-JJ', par: 'email' | 'whatsapp' | 'papier' }.
+const DOSSIER_INSC_FICHIER = 'documents/dossier-inscription-jsp-cruzy-quarante.pdf';
+function dossierInscLien() { return LIEN_APP_JSP + DOSSIER_INSC_FICHIER; }
+function dossierInscJSP() {
+  return DB.jsps.filter(j => j.promotion === 'JSP 1')
+    .sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr') || (a.prenom || '').localeCompare(b.prenom || '', 'fr'));
+}
+function dossierInscEtatTexte(e) {
+  if (!e || !e.date) return '';
+  const par = { email: 'Envoyé par e-mail', whatsapp: 'Envoyé sur WhatsApp', papier: 'Remis en papier' }[e.par] || 'Envoyé';
+  return par + ' le ' + fmtDate(e.date);
+}
+function renderDossierInscCarte() {
+  const carte = 'background:var(--blanc);border-radius:12px;border:.5px solid var(--gris-bord);padding:18px;margin-bottom:16px';
+  const jsps = dossierInscJSP();
+  const faits = jsps.filter(j => j.dossierInscription && j.dossierInscription.date).length;
+  const petit = 'padding:5px 10px;font-size:12px';
+  const lignes = jsps.map(j => {
+    const e = j.dossierInscription;
+    const etat = e && e.date
+      ? `<span class="badge badge-vert">${escTexte(dossierInscEtatTexte(e))}</span>`
+      : '<span class="badge badge-orange">Pas encore envoyé</span>';
+    const boutons = e && e.date
+      ? `<button class="btn-cancel" style="${petit}" onclick="dossierInscAnnuler(${j.id})" title="Remettre « pas encore envoyé »"><i class="ti ti-arrow-back-up"></i> Annuler</button>
+         <button class="btn-cancel" style="${petit}" onclick="dossierInscEmail(${j.id})"><i class="ti ti-mail"></i> Renvoyer</button>`
+      : `<button class="btn-add" style="${petit}" onclick="dossierInscEmail(${j.id})"><i class="ti ti-mail"></i> E-mail</button>
+         <button class="btn-add" style="${petit};background:#25D366" onclick="dossierInscWhatsApp(${j.id})"><i class="ti ti-brand-whatsapp"></i> WhatsApp</button>
+         <button class="btn-cancel" style="${petit}" onclick="dossierInscMarquer(${j.id},'papier')" title="Il l'a déjà reçu (en main propre ou avant l'appli)"><i class="ti ti-check"></i> Déjà reçu</button>`;
+    return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:.5px solid var(--gris-bord)">
+      <div style="flex:1;min-width:150px"><strong>${escTexte(j.prenom)} ${escTexte(j.nom)}</strong><br>${etat}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${boutons}</div>
+    </div>`;
+  }).join('');
+  return `
+  <div style="${carte}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <div>
+        <h3 style="font-size:15px;color:var(--bleu);margin:0 0 4px"><i class="ti ti-file-text"></i> Dossier d'inscription des nouveaux JSP 1</h3>
+        <div style="font-size:13px;color:var(--gris-txt)">${jsps.length ? faits + ' sur ' + jsps.length + ' déjà reçu' + (faits > 1 ? 's' : '') + '. ' : ''}Rien ne part tout seul : tu choisis à qui l'envoyer.</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <a class="btn-cancel" style="${petit};text-decoration:none;color:var(--bleu)" href="${DOSSIER_INSC_FICHIER}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir le PDF</a>
+        <button class="btn-cancel" style="${petit}" onclick="dossierInscCopierLien()"><i class="ti ti-copy"></i> Copier le lien</button>
+      </div>
+    </div>
+    ${jsps.length ? lignes : `<p style="font-size:13px;color:var(--gris-txt);margin:8px 0 0">Aucun JSP 1 pour l'instant. Les nouveaux apparaîtront ici dès que leur fiche sera créée (en validant leur candidature, ou à la main dans « Liste des JSP »). En attendant, « Copier le lien » permet d'envoyer le dossier à n'importe qui.</p>`}
+  </div>`;
+}
+function dossierInscCopierLien() {
+  const lien = dossierInscLien();
+  if (navigator.clipboard) navigator.clipboard.writeText(lien).then(() => showToast('Lien du dossier copié'), () => prompt('Copie ce lien :', lien));
+  else prompt('Copie ce lien :', lien);
+}
+function dossierInscMarquer(id, par) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  j.dossierInscription = { date: dateISOLocale(new Date()), par };
+  saveData();
+  inscRafraichirEcran();
+  showToast(par === 'papier' ? 'Noté : ' + j.prenom + ' a déjà le dossier' : 'Dossier noté comme envoyé à la famille de ' + j.prenom);
+}
+function dossierInscAnnuler(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j || !confirm('Remettre le dossier de ' + j.prenom + ' en « pas encore envoyé » ?')) return;
+  delete j.dossierInscription;
+  saveData();
+  inscRafraichirEcran();
+}
+function dossierInscMessage(j) {
+  return `Bonjour,
+
+Voici le dossier d'inscription de la section des Jeunes Sapeurs-Pompiers de Cruzy-Quarante pour ${j.prenom} :
+${dossierInscLien()}
+
+Merci de l'imprimer, de le compléter et de le signer, puis de le remettre à la section avec :
+- le certificat médical rempli par le médecin (page 3 du dossier) ;
+- un chèque de 100 € libellé au nom de la section ;
+- 2 photos d'identité ;
+- la photocopie de l'attestation de responsabilité civile ;
+- la photocopie du carnet de vaccination (antitétanique).
+
+Si vous ne pouvez pas l'imprimer, dites-le-nous : nous vous remettrons un exemplaire papier.
+
+Pour toute question, répondez directement à ce message.
+
+Cordialement,
+Christian Galiana
+Chef de section JSP — CIS Cruzy-Quarante`;
+}
+function dossierInscEmail(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  const deja = j.dossierInscription && j.dossierInscription.date;
+  openModalWide(`
+    <h3><i class="ti ti-mail"></i> Envoyer le dossier d'inscription · ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+    ${deja ? `<div style="background:var(--orange-pale);color:var(--orange);padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:10px">${escTexte(dossierInscEtatTexte(j.dossierInscription))}.</div>` : ''}
+    ${j.email ? `
+      <div class="form-group"><label>Destinataire</label><input type="email" id="dinsc_dest" value="${escAttr(j.email)}"></div>
+      <div class="form-group"><label>Objet</label><input type="text" id="dinsc_sujet" value="${escAttr('JSP Cruzy-Quarante — dossier d\'inscription de ' + j.prenom)}"></div>
+      <div class="form-group"><label>Message <span style="font-weight:400;color:var(--gris-txt)">(modifiable)</span></label><textarea id="dinsc_msg" rows="14" style="width:100%;font-size:13px">${escTexte(dossierInscMessage(j))}</textarea></div>
+      <div id="dinsc_etat" style="font-size:13px;color:var(--gris-txt)"></div>
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">Annuler</button>
+        <button class="btn-save" id="dinsc_btn" onclick="dossierInscEnvoyerEmail(${j.id})"><i class="ti ti-send"></i> Envoyer l'e-mail</button>
+      </div>` : `
+      <p style="font-size:14px">Aucune adresse e-mail n'est enregistrée sur la fiche de ${escTexte(j.prenom)}. Ajoute-la dans sa fiche, ou envoie le dossier sur WhatsApp.</p>
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">Fermer</button>
+        <button class="btn-save" style="background:#25D366" onclick="dossierInscWhatsApp(${j.id})"><i class="ti ti-brand-whatsapp"></i> WhatsApp</button>
+      </div>`}
+  `);
+}
+async function dossierInscEnvoyerEmail(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  const dest = (document.getElementById('dinsc_dest').value || '').trim();
+  const sujet = document.getElementById('dinsc_sujet').value.trim();
+  const message = document.getElementById('dinsc_msg').value;
+  const etat = document.getElementById('dinsc_etat');
+  if (!j) return;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest)) { etat.textContent = "L'adresse e-mail n'est pas valide."; etat.style.color = 'var(--rouge)'; return; }
+  if (!window.emailjs) { etat.textContent = "L'envoi d'e-mails n'est pas disponible (connexion ?)."; etat.style.color = 'var(--rouge)'; return; }
+  if (!confirm('Envoyer le dossier d\'inscription à : ' + dest + ' ?')) return;
+  const btn = document.getElementById('dinsc_btn');
+  btn.disabled = true; btn.textContent = 'Envoi…';
+  try {
+    await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+      email_destinataire: dest, sujet, message,
+      name: 'Chef Galiana — JSP Cruzy-Quarante', email: 'galiana.christian@gmail.com'
+    });
+  } catch (e) {
+    btn.disabled = false; btn.innerHTML = '<i class="ti ti-send"></i> Envoyer l\'e-mail';
+    etat.textContent = "L'e-mail n'a pas pu partir. Vérifie la connexion et réessaie."; etat.style.color = 'var(--rouge)';
+    return;
+  }
+  closeModal();
+  dossierInscMarquer(id, 'email');
+}
+function dossierInscTexteWhatsApp(j) {
+  return '🚒 *JSP · Section de Cruzy-Quarante*\n\n'
+    + 'Bonjour ! Voici le dossier d\'inscription de *' + j.prenom + '* :\n'
+    + '📄 ' + dossierInscLien() + '\n\n'
+    + 'À imprimer, compléter et signer, puis à remettre à la section avec le certificat médical (page 3), un chèque de 100 € au nom de la section, 2 photos d\'identité, la photocopie de la responsabilité civile et celle du carnet de vaccination (antitétanique).\n\n'
+    + 'Si vous ne pouvez pas l\'imprimer, dites-le-nous : on vous en donnera un exemplaire papier.\n\nChef Galiana · Section JSP Cruzy-Quarante';
+}
+function dossierInscWhatsApp(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  const tels = [];
+  [['Maman', j.telMere], ['Papa', j.telPere]].forEach(t => { const n = waNumero(t[1]); if (n && !tels.some(x => x.num === n)) tels.push({ lbl: t[0], num: n }); });
+  openModalWide(`
+    <h3><i class="ti ti-brand-whatsapp" style="color:#25D366"></i> Dossier d'inscription sur WhatsApp · ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+    <div style="background:var(--gris-bg);border-radius:8px;padding:10px 12px;font-size:13px;white-space:pre-wrap;margin-bottom:12px">${escTexte(dossierInscTexteWhatsApp(j))}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+      ${tels.map(t => `<button class="btn-add" style="background:#25D366" onclick="dossierInscOuvrirWA(${j.id},'${t.num}')"><i class="ti ti-brand-whatsapp"></i> ${escTexte(t.lbl)}</button>`).join('')}
+      <button class="btn-cancel" onclick="dossierInscOuvrirWA(${j.id},'')"><i class="ti ti-users"></i> Choisir le contact</button>
+    </div>
+    <p id="dinsc_wa_aide" style="font-size:12px;color:var(--gris-txt);text-align:center;margin:10px 0 0">Le message s'ouvre dans WhatsApp : c'est toi qui appuies sur Envoyer.</p>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeModal()">Fermer</button>
+      <button class="btn-save" id="dinsc_wa_ok" style="display:none" onclick="closeModal();dossierInscMarquer(${j.id},'whatsapp')"><i class="ti ti-check"></i> C'est envoyé</button>
+    </div>
+  `);
+}
+function dossierInscOuvrirWA(id, num) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  window.open('https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(dossierInscTexteWhatsApp(j)), '_blank');
+  const ok = document.getElementById('dinsc_wa_ok');
+  if (ok) ok.style.display = '';
+  const aide = document.getElementById('dinsc_wa_aide');
+  if (aide) aide.textContent = 'Une fois le message envoyé dans WhatsApp, appuie sur « C\'est envoyé » pour le noter.';
+}
 
 async function inscChangerConfig(modif) {
   try {
@@ -26381,7 +26559,9 @@ Pour finaliser l'inscription, merci de remettre à la section :
 - la photocopie de l'attestation de responsabilité civile ;
 - la photocopie du carnet de vaccination (antitétanique).
 
-Le dossier papier vous sera remis lors de notre prochain échange. Vous pouvez aussi le demander en répondant à cet e-mail.
+Le dossier d'inscription est à imprimer ici :
+${dossierInscLien()}
+Si vous ne pouvez pas l'imprimer, dites-le-nous : nous vous remettrons un exemplaire papier.
 
 Pour toute question, répondez directement à ce message.
 
@@ -26438,7 +26618,12 @@ async function inscEnvoyerEmail(id, type) {
     if (i) { i.pieces = Object.assign({}, i.pieces || {}, { _emailRefus: dateISOLocale(new Date()) }); try { await inscAppel('pieces', id, i.pieces); } catch (e) {} }
   } else {
     const fiche = i && DB.jsps.find(x => x.id == i.jsp_id);
-    if (fiche) { fiche.emailCandidatureRetenue = dateISOLocale(new Date()); saveData(); }
+    if (fiche) {
+      fiche.emailCandidatureRetenue = dateISOLocale(new Date());
+      // le message contient le lien du dossier d'inscription : on le note comme envoyé
+      if (!(fiche.dossierInscription && fiche.dossierInscription.date) && message.indexOf(DOSSIER_INSC_FICHIER) !== -1) fiche.dossierInscription = { date: fiche.emailCandidatureRetenue, par: 'email' };
+      saveData();
+    }
   }
   closeModal();
   if (echecs.length) alert('E-mail envoyé, sauf à : ' + echecs.join(', '));
