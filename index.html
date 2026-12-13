@@ -6529,24 +6529,97 @@ function restaurerDepuisFichier(input) {
   const r = new FileReader();
   r.onload = () => {
     try {
-      const o = JSON.parse(r.result), d = o && o.type === 'carnet-jsp-sauvegarde' ? o.donnees : o;
+      const o = JSON.parse(r.result);
+      const d = o && o.type === 'carnet-jsp-sauvegarde' ? o.donnees
+        : o && o.type === 'carnet-jsp-copie-complete' ? (((o.copie || {}).carnet_jsp_data || [])[0] || {}).data : o;
       restaurerDonnees(d, o && o.date ? fmtQuand(Date.parse(o.date)) : f.name);
     } catch (e) { alert('Ce fichier n\'est pas une sauvegarde du carnet.'); }
   };
   r.readAsText(f);
 }
-function restaurerDonnees(d, libelle) {
-  if (!d || !Array.isArray(d.jsps) || !d.jsps.length) { alert('Cette sauvegarde ne contient aucun JSP : restauration annulée.'); return; }
-  if (!confirm('Revenir à la copie du ' + libelle + ' ?\n\n' + d.jsps.length + ' JSP, ' + (d.absences || []).length + ' absences, ' + (d.resultats || []).length + ' notes.\n\n'
-    + 'Tout ce qui a été saisi depuis sera remplacé. Les comptes et mots de passe actuels sont conservés.\nUne copie de l\'état actuel est faite avant, au cas où.')) return;
-  sauvegardeAuto(true).catch(() => {}).then(() => {
+function confirmerRestauration(d, libelle) {
+  if (!d || !Array.isArray(d.jsps) || !d.jsps.length) { alert('Cette sauvegarde ne contient aucun JSP : restauration annulée.'); return false; }
+  return confirm('Revenir à la copie du ' + libelle + ' ?\n\n' + d.jsps.length + ' JSP, ' + (d.absences || []).length + ' absences, ' + (d.resultats || []).length + ' notes.\n\n'
+    + 'Tout ce qui a été saisi depuis sera remplacé. Les comptes et mots de passe actuels sont conservés.\nUne copie de l\'état actuel est faite avant, au cas où.');
+}
+function appliquerRestauration(d, message) {
+  return sauvegardeAuto(true).catch(() => {}).then(() => {
     const garde = { users: DB.users, connexionsLog: DB.connexionsLog };
     DB = Object.assign({}, d, garde);
     normaliserAbsences(DB);
     saveData();
-    showToast('Copie restaurée');
+    showToast(message || 'Copie restaurée');
     showSection('export');
   });
+}
+function restaurerDonnees(d, libelle) {
+  if (!confirmerRestauration(d, libelle)) return;
+  appliquerRestauration(d);
+}
+
+// ── Copies du dimanche dans le cloud (Supabase, partie fermée de la base) ──
+// Faites chaque dimanche matin (cron 3 h 17 UTC) (8 semaines gardées) + 1 copie « à la demande ».
+// Réservé aux comptes admin. Les fichiers téléchargés ne contiennent aucun mot de passe.
+async function sauvCloudRpc(nom, params) {
+  if (!supabaseClient || !identifiants) throw new Error('hors-ligne');
+  const { data, error } = await supabaseClient.rpc(nom, { p_login: identifiants.login, p_pass: identifiants.pass, ...(params || {}) });
+  if (error) throw new Error(/Could not find the function|PGRST202/.test(error.message || '') ? 'pas-installe' : 'serveur');
+  if (!data || !data.ok) throw new Error((data && data.erreur) || 'serveur');
+  return data;
+}
+function sauvCloudErreur(e) {
+  const m = e && e.message;
+  return m === 'hors-ligne' ? 'Pas de connexion internet : les copies du cloud ne sont pas joignables pour l\'instant.'
+    : m === 'acces' ? 'Seul un compte admin peut voir les copies du cloud.'
+    : m === 'pas-installe' ? 'Les copies du cloud ne sont pas encore activées.'
+    : 'Les copies du cloud n\'ont pas pu être chargées. Réessaie dans un instant.';
+}
+async function afficherSauvegardesCloud() {
+  const zone = document.getElementById('sauvCloud'); if (!zone) return;
+  try {
+    const liste = (await sauvCloudRpc('carnet_sauvegardes_liste')).copies || [];
+    zone.innerHTML = liste.length ? liste.map((x, i) => {
+      const details = [x.jsp + ' JSP', x.absences + ' absences', x.documents != null ? x.documents + ' documents RH' : '', x.questions ? x.questions + ' questions' : '', fmtTaille(x.taille)].filter(Boolean).join(' · ');
+      return `<div class="sauv-ligne"><i class="ti ti-${i === 0 ? 'cloud-check' : (x.manuelle ? 'hand-click' : 'cloud')}" aria-hidden="true"></i>
+        <span class="sauv-txt"><b>${fmtQuand(Date.parse(x.le))}</b><small>${x.manuelle ? 'Copie faite à la demande · ' : ''}${escTexte(details)}</small></span>
+        <button class="sauv-btn" onclick="telechargerCopieCloud(${x.emplacement})" title="Télécharger cette copie complète"><i class="ti ti-download"></i><span>Télécharger</span></button>
+        <button class="sauv-btn" onclick="restaurerCopieCloud(${x.emplacement}, ${Date.parse(x.le)})" title="Revenir à cette copie"><i class="ti ti-restore"></i><span>Restaurer</span></button></div>`;
+    }).join('') : '<p class="sauv-vide">Aucune copie dans le cloud pour l\'instant : la première sera faite dimanche.</p>';
+  } catch (e) { zone.innerHTML = '<p class="sauv-vide">' + sauvCloudErreur(e) + '</p>'; }
+}
+async function copieCloudMaintenant(btn) {
+  if (btn) btn.disabled = true;
+  try { await sauvCloudRpc('carnet_sauvegarde_maintenant'); showToast('Copie faite dans le cloud'); await afficherSauvegardesCloud(); }
+  catch (e) { alert(sauvCloudErreur(e)); }
+  finally { if (btn) btn.disabled = false; }
+}
+async function telechargerCopieCloud(emp) {
+  showToast('Préparation du fichier…');
+  try {
+    const r = await sauvCloudRpc('carnet_sauvegarde_lire', { p_emplacement: emp, p_complet: true });
+    const quand = new Date(r.le);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: 'carnet-jsp-copie-complete', version: 2, date: quand.toISOString(), copie: r.copie })], { type: 'application/json' }));
+    a.download = 'carnet-jsp-copie-complete-' + dateISOLocale(quand) + '.json';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    showToast('Copie téléchargée : range-la sur ton Drive');
+  } catch (e) { alert(sauvCloudErreur(e)); }
+}
+async function restaurerCopieCloud(emp, ts) {
+  let d;
+  try { d = (await sauvCloudRpc('carnet_sauvegarde_lire', { p_emplacement: emp })).carnet; }
+  catch (e) { alert(sauvCloudErreur(e)); return; }
+  if (!confirmerRestauration(d, fmtQuand(ts))) return;
+  let remis = null;
+  try {
+    // 1. remet les documents supprimés depuis (n'écrase rien) ; 2. copie de l'état actuel, au cas où
+    remis = await sauvCloudRpc('carnet_sauvegarde_remettre_docs', { p_emplacement: emp });
+    await sauvCloudRpc('carnet_sauvegarde_maintenant');
+  } catch (e) {
+    if (!confirm('La copie de sécurité dans le cloud n\'a pas pu être faite.\nUne copie est quand même gardée sur cet appareil.\n\nContinuer la restauration ?')) return;
+  }
+  const n = remis && !remis.ancienne ? (remis.documents || 0) + (remis.finance || 0) : 0;
+  appliquerRestauration(d, 'Copie restaurée' + (n ? ' · ' + n + ' document' + (n > 1 ? 's' : '') + ' remis' : ''));
 }
 
 // ══════════════════════════════════════════
@@ -22762,9 +22835,15 @@ function resetMdpParent_go(btn) { const login = btn ? btn.dataset.login : '';
 //  EXPORT EXCEL
 // ══════════════════════════════════════════
 function renderExport() {
-  setTimeout(() => afficherSauvegardes().catch(() => {}), 0);
+  const admin = currentUser && currentUser.role === 'admin';
+  setTimeout(() => { afficherSauvegardes().catch(() => {}); if (admin) afficherSauvegardesCloud(); }, 0);
   return '<div class="section-header"><h2><i class="ti ti-shield-check" aria-hidden="true"></i> Sauvegardes</h2></div>'
-    + '<div class="sauv-carte"><p class="sauv-intro">Une copie complète du carnet est faite <b>automatiquement chaque jour</b> à la connexion d\'un admin, sur cet appareil (les 14 dernières sont gardées). '
+    + (admin ? '<div class="sauv-carte" style="margin-bottom:16px"><p class="sauv-intro"><b>Copies dans le cloud.</b> Chaque dimanche matin, une copie complète est faite automatiquement : JSP, absences, finances, questions, fiches et documents RH, RIB. Les 8 dernières semaines sont gardées. '
+      + 'Pour revenir en arrière, touche <b>Restaurer</b> sur la bonne date : l\'état actuel est copié d\'abord, au cas où. Les documents supprimés depuis sont remis.<br>'
+      + 'Une fois par mois, touche <b>Télécharger</b> sur la plus récente et range le fichier sur ton Drive : c\'est ta copie de secours si le cloud tombait en panne.</p>'
+      + '<div class="sauv-actions"><button class="btn-add" onclick="copieCloudMaintenant(this)"><i class="ti ti-cloud-upload"></i> Faire une copie maintenant</button></div>'
+      + '<div id="sauvCloud" class="sauv-liste"><p class="sauv-vide">Chargement…</p></div></div>' : '')
+    + '<div class="sauv-carte"><p class="sauv-intro"><b>Copies sur cet appareil.</b> Une copie du carnet est faite <b>automatiquement chaque jour</b> à la connexion d\'un admin, sur cet appareil (les 14 dernières sont gardées). '
     + 'Pour une sécurité maximale, télécharge aussi régulièrement une copie sur ton ordinateur ou ton drive.</p>'
     + '<div class="sauv-actions"><button class="btn-add" onclick="telechargerSauvegarde()"><i class="ti ti-download"></i> Télécharger une copie maintenant</button>'
     + '<label class="btn-add sauv-fichier"><i class="ti ti-upload"></i> Restaurer depuis un fichier<input type="file" accept=".json,application/json" onchange="restaurerDepuisFichier(this)" hidden></label></div>'
