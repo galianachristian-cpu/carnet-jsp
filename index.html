@@ -2668,6 +2668,7 @@ function doLogout() {
   suiviEnvoyerTemps();
   currentUser = null;
   identifiants = null;
+  ribInfo = null; ribFichier = null; ribErreur = null; // le RIB ne reste pas en mémoire après déconnexion
   sigOublier();
   closeModal();
   DB = loadData(); // la copie locale ne contient aucun mot de passe
@@ -25387,6 +25388,108 @@ function exportCommandeHabillementExcel(id) {
 // ══════════════════════════════════════════
 //  FINANCE
 // ══════════════════════════════════════════
+// ── RIB de la section ──
+// Le RIB n'est jamais dans le dépôt (public) ni dans le carnet JSON : il est dans la table fermée
+// carnet_docs_finance, lue par les fonctions carnet_docs_finance_* (admin ou accès « finance »).
+// Gardé seulement en mémoire le temps de la page (pas de localStorage). Remplacement : admin seul.
+let ribInfo = null, ribFichier = null, ribErreur = null, ribCharge = null;
+function peutRIB() { return !!currentUser && (currentUser.role === 'admin' || (currentUser.role === 'special' && !!(currentUser.acces && currentUser.acces.finance))); }
+function ribErreurTexte(code) {
+  return ({ acces: "Ton compte n'a pas accès au RIB.", format: 'Format refusé : seulement PDF, JPG ou PNG.', taille: 'Fichier trop lourd (5 Mo maximum).', 'hors-ligne': 'Connexion internet nécessaire pour le RIB.', introuvable: "Le RIB n'a pas encore été déposé." })[code] || 'Le serveur ne répond pas, réessaie dans un moment.';
+}
+async function ribRpc(nom, params) {
+  if (!supabaseClient || !identifiants) throw new Error('hors-ligne');
+  const { data, error } = await supabaseClient.rpc(nom, { p_login: identifiants.login, p_pass: identifiants.pass, ...params });
+  if (error) throw new Error('serveur');
+  if (!data || !data.ok) throw new Error((data && data.erreur) || 'serveur');
+  return data;
+}
+async function ribCharger(force) {
+  if (!peutRIB()) return;
+  if (ribCharge) return ribCharge;
+  if ((ribInfo || ribErreur) && !force) return;
+  ribCharge = (async () => {
+    try {
+      const docs = (await ribRpc('carnet_docs_finance_liste', {})).docs || [];
+      ribInfo = docs.find(d => d.cle === 'rib') || false; ribErreur = null; ribFichier = null;
+      if (ribInfo) { // préchargé pour que « Envoyer » ouvre le partage tout de suite (tablette)
+        const d = await ribRpc('carnet_docs_finance_lire', { p_cle: 'rib' });
+        const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        ribFichier = new File([u8], ribNomFichier(d.mime), { type: d.mime });
+      }
+    } catch (e) { ribErreur = ribErreurTexte(e.message); }
+  })();
+  try { await ribCharge; } finally { ribCharge = null; }
+  const r = document.getElementById('ribCarte');
+  if (r) r.innerHTML = ribCarteHtml();
+}
+function ribNomFichier(mime) { return 'RIB-section-JSP-Cruzy-Quarante.' + (mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : 'jpg'); }
+function ribCarteHtml() {
+  if (!peutRIB()) return '';
+  if (ribInfo === null && !ribErreur) setTimeout(() => ribCharger(), 0);
+  const admin = currentUser.role === 'admin';
+  let corps;
+  if (ribErreur) corps = `<span style="color:var(--rouge)">${escTexte(ribErreur)}</span> <button class="btn-add" style="background:#6b7280" onclick="ribCharger(true)"><i class="ti ti-refresh"></i> Réessayer</button>`;
+  else if (ribInfo === null) corps = '<span style="color:var(--gris-txt)">Chargement du RIB…</span>';
+  else if (!ribInfo) corps = '<span style="color:var(--gris-txt)">' + (admin ? 'Aucun RIB déposé pour le moment.' : "Le RIB n'a pas encore été déposé par le chef de section.") + '</span>';
+  else corps = `
+      <button class="btn-add" onclick="ribTelecharger()" ${ribFichier ? '' : 'disabled'}><i class="ti ti-download"></i> Télécharger</button>
+      <button class="btn-add" style="background:#16a34a" onclick="ribEnvoyer()" ${ribFichier ? '' : 'disabled'}><i class="ti ti-send"></i> Envoyer</button>
+      <span style="font-size:12px;color:var(--gris-txt)">Mis à jour le ${new Date(ribInfo.le).toLocaleDateString('fr-FR')}</span>`;
+  return `
+  <div style="background:white;border-radius:10px;border:.5px solid var(--gris-bord);padding:12px 14px;margin-bottom:20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+    <div style="font-weight:700;font-size:15px;margin-right:6px"><i class="ti ti-building-bank"></i> RIB de la section</div>
+    ${corps}
+    ${admin && !ribErreur && ribInfo !== null ? `<button class="btn-add" style="background:#6b7280;margin-left:auto" onclick="ribModalRemplacer()"><i class="ti ti-upload"></i> ${ribInfo ? 'Remplacer le RIB' : 'Déposer le RIB'}</button>` : ''}
+    <div style="flex-basis:100%;font-size:12px;color:var(--gris-txt)"><i class="ti ti-lock"></i> Visible seulement par le chef de section et le compte Finance.</div>
+  </div>`;
+}
+function ribTelecharger() {
+  if (!ribFichier) return;
+  const url = URL.createObjectURL(ribFichier), a = document.createElement('a');
+  a.href = url; a.download = ribFichier.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+const RIB_TEXTE = 'Bonjour, voici le RIB de la section des Jeunes Sapeurs-Pompiers de Cruzy-Quarante.';
+async function ribEnvoyer() {
+  if (!ribFichier) return;
+  // Tablette / téléphone : partage du fichier (WhatsApp, e-mail…). C'est toi qui choisis le destinataire et envoies.
+  if (navigator.canShare && navigator.canShare({ files: [ribFichier] })) {
+    try { await navigator.share({ files: [ribFichier], title: 'RIB section JSP', text: RIB_TEXTE }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  // Ordinateur : on télécharge le RIB, puis on prépare le message ; il reste à joindre le fichier.
+  ribTelecharger();
+  const t = encodeURIComponent(RIB_TEXTE);
+  openModal(`<h3><i class="ti ti-send"></i> Envoyer le RIB</h3>
+    <p>Le RIB vient d'être téléchargé (dossier Téléchargements). Choisis comment l'envoyer, puis <b>joins le fichier</b> au message avant d'envoyer.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0">
+      <a class="btn-add" style="background:#16a34a;text-decoration:none" href="https://wa.me/?text=${t}" target="_blank" rel="noopener"><i class="ti ti-brand-whatsapp"></i> WhatsApp</a>
+      <a class="btn-add" style="text-decoration:none" href="mailto:?subject=${encodeURIComponent('RIB section JSP Cruzy-Quarante')}&body=${t}"><i class="ti ti-mail"></i> E-mail</a>
+    </div>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Fermer</button></div>`);
+}
+function ribModalRemplacer() {
+  openModal(`<h3><i class="ti ti-building-bank"></i> ${ribInfo ? 'Remplacer' : 'Déposer'} le RIB de la section</h3>
+    <p>PDF, JPG ou PNG, 5 Mo maximum. ${ribInfo ? "L'ancien RIB sera remplacé." : ''}</p>
+    <input type="file" id="rib_fichier" accept="application/pdf,image/jpeg,image/png">
+    <div id="rib_statut" style="margin:8px 0;font-size:13px"></div>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button><button class="btn-save" id="rib_btn" onclick="ribDeposer()"><i class="ti ti-upload"></i> Enregistrer</button></div>`);
+}
+async function ribDeposer() {
+  const f = (document.getElementById('rib_fichier').files || [])[0], st = document.getElementById('rib_statut'), btn = document.getElementById('rib_btn');
+  if (!f) { st.textContent = 'Choisis un fichier.'; return; }
+  btn.disabled = true; st.style.color = ''; st.textContent = 'Envoi…';
+  try {
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(f.type)) throw new Error('format');
+    if (f.size > 5 * 1024 * 1024) throw new Error('taille');
+    const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = ko; r.readAsDataURL(f); });
+    await ribRpc('carnet_docs_finance_deposer', { p_cle: 'rib', p_nom: f.name, p_mime: f.type, p_b64: b64 });
+  } catch (e) { st.style.color = 'var(--rouge)'; st.textContent = ribErreurTexte(e.message); btn.disabled = false; return; }
+  closeModal(); showToast('RIB enregistré');
+  ribInfo = null; ribCharger(true);
+}
+
 const FINANCE_CATEGORIES_RECETTE = ['Mairie de Cruzy', 'Mairie de Quarante', 'Amicale', 'SIVU', 'Tombola', 'Loto', 'Trail', 'Autre'];
 
 function getFinanceSaison(saison) {
@@ -25450,6 +25553,8 @@ function renderFinance() {
     <div class="stat-card rouge"><div class="stat-val">${fmtEUR(totalDepenses)}</div><div class="stat-lbl">Total dépenses</div></div>
     <div class="stat-card ${soldeAJour >= 0 ? 'vert' : 'rouge'}"><div class="stat-val">${fmtEUR(soldeAJour)}</div><div class="stat-lbl">Solde à jour</div></div>
   </div>
+
+  <div id="ribCarte">${ribCarteHtml()}</div>
 
   <div class="section-header" style="margin-top:4px"><h3 style="font-size:15px"><i class="ti ti-gift"></i> Dons et subventions par catégorie</h3></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:24px">
