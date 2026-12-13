@@ -5573,8 +5573,12 @@ function renderFicheRH() {
 function rhDocsJSP(id) { return (rhDocs || []).filter(d => d.jsp == id); }
 // Pièces attendues jusqu'au grade du JSP, et celles déjà déposées
 function rhAttendues(j) {
-  const n = gradeNum(j.promotion), types = new Set(rhDocsJSP(j.id).map(d => d.type));
-  return DOCS_RH_TYPES.filter(t => t.attendu && t.attendu <= Math.max(n, 1)).map(t => ({ t, ok: types.has(t.key) }));
+  const n = gradeNum(j.promotion), docs = rhDocsJSP(j.id);
+  const verifie = d => { const f = famEnvoi(d.id); return !f || f.statut !== 'a_verifier'; };
+  return DOCS_RH_TYPES.filter(t => t.attendu && t.attendu <= Math.max(n, 1)).map(t => {
+    const du = docs.filter(d => d.type === t.key);
+    return { t, ok: du.some(verifie), verif: du.length > 0 && !du.some(verifie) };
+  });
 }
 function rhHtml() {
   const e = escTexte, j = (DB.jsps || []).find(x => x.id == window._rhJsp);
@@ -5583,13 +5587,15 @@ function rhHtml() {
   const alerte = rhErreur ? `<div class="card" style="border-left:4px solid var(--orange);margin-bottom:12px"><i class="ti ti-wifi-off"></i> ${e(rhErreur)} <button class="an-btn" onclick="rhCharger(true)">Réessayer</button></div>` : '';
   if (!j) {
     const jsps = (DB.jsps || []).slice().sort((a, b) => gradeNum(a.promotion) - gradeNum(b.promotion) || (a.nom || '').localeCompare(b.nom || ''));
-    return tete + alerte + `<p class="an-small an-muted" style="margin:-4px 0 12px"><i class="ti ti-lock"></i> Une fiche par jeune : identité, parcours, étapes de formation et documents scannés. Réservé à l'encadrement : les familles ne voient pas ces documents. Ils sont effacés si le JSP quitte la section.</p>
+    const nbFam = famNbAVerifier(null);
+    return tete + alerte + (nbFam ? `<div class="card" style="border-left:4px solid var(--rouge);margin-bottom:12px"><i class="ti ti-bell"></i> <b>${nbFam} envoi${nbFam > 1 ? 's' : ''} des familles à vérifier</b> (pièces ou modifications du profil) : ouvre les fiches marquées en rouge.</div>` : '') + `<p class="an-small an-muted" style="margin:-4px 0 12px"><i class="ti ti-lock"></i> Une fiche par jeune : identité, parcours, étapes de formation et documents scannés. Réservé à l'encadrement : les familles ne voient pas ces documents. Ils sont effacés si le JSP quitte la section.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">${jsps.map(x => {
         const et = etapesJSP(x), att = rhDocs ? rhAttendues(x) : [], manq = att.filter(a => !a.ok).length, nbDocs = rhDocsJSP(x.id).length;
         return `<button class="card" style="text-align:left;cursor:pointer;border:1px solid var(--gris-bord);padding:12px;min-height:44px" onclick="ouvrirFicheRH(${x.id})">
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${e(x.prenom)} ${e(x.nom)}</b>${promoBadge(x.promotion)}</div>
           <div class="an-small" style="margin-top:6px">${rhDocs ? `<i class="ti ti-paperclip"></i> ${nbDocs} document${nbDocs > 1 ? 's' : ''}${manq ? ` · <span style="color:var(--orange)">${manq} pièce${manq > 1 ? 's' : ''} manquante${manq > 1 ? 's' : ''}</span>` : ' · <span style="color:var(--vert)">pièces complètes</span>'}` : '<span class="an-muted">Chargement des documents…</span>'}</div>
-          <div class="an-small" style="margin-top:2px">${et.enRetard.length ? `<span style="color:var(--rouge)">${et.enRetard.length} étape${et.enRetard.length > 1 ? 's' : ''} en retard</span>` : et.aFaire.length ? `<span style="color:var(--orange)">${et.aFaire.length} étape${et.aFaire.length > 1 ? 's' : ''} à valider</span>` : '<span style="color:var(--vert)">Étapes à jour</span>'}</div></button>`;
+          <div class="an-small" style="margin-top:2px">${et.enRetard.length ? `<span style="color:var(--rouge)">${et.enRetard.length} étape${et.enRetard.length > 1 ? 's' : ''} en retard</span>` : et.aFaire.length ? `<span style="color:var(--orange)">${et.aFaire.length} étape${et.aFaire.length > 1 ? 's' : ''} à valider</span>` : '<span style="color:var(--vert)">Étapes à jour</span>'}</div>
+          ${famNbAVerifier(x.id) ? `<div class="an-small" style="margin-top:4px;color:var(--rouge);font-weight:700"><i class="ti ti-bell"></i> ${famNbAVerifier(x.id)} envoi${famNbAVerifier(x.id) > 1 ? 's' : ''} de la famille à vérifier</div>` : ''}</button>`;
       }).join('') || '<p class="an-muted">Aucun JSP.</p>'}</div>`;
   }
   const c1 = j.contact1 || {}, c2 = j.contact2 || {};
@@ -5604,6 +5610,7 @@ function rhHtml() {
     <button class="an-btn" onclick="rhImprimer(${j.id})"><i class="ti ti-printer"></i> Imprimer la fiche</button>
     <button class="an-btn" onclick="modalEditJSP(${j.id})"><i class="ti ti-pencil"></i> Modifier l'identité</button></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">
+    ${famProfilsHtml(j)}
     <div class="card"><h3 style="margin:0 0 6px;font-size:16px"><i class="ti ti-user"></i> Identité</h3>
       ${champ('Nom et prénom', (j.nom || '') + ' ' + (j.prenom || ''))}
       ${champ('Né(e) le', (j.dateNaissance ? fmtDate(j.dateNaissance) : '') + (j.lieuNaissance ? ' à ' + j.lieuNaissance : ''))}
@@ -5628,11 +5635,13 @@ function rhHtml() {
     </div>
     <div class="card" style="grid-column:1/-1"><h3 style="margin:0 0 6px;font-size:16px"><i class="ti ti-paperclip"></i> Documents</h3>
       ${rhDocs === null ? '<p class="an-muted">Chargement…</p>' : `
-      <div style="margin-bottom:10px">${att.map(a => `<span class="badge ${a.ok ? 'badge-vert' : 'badge-orange'}" style="margin:2px">${a.ok ? '✓' : '○'} ${e(a.t.label)}</span>`).join('')}</div>
+      <div style="margin-bottom:10px">${att.map(a => `<span class="badge ${a.ok ? 'badge-vert' : 'badge-orange'}" style="margin:2px">${a.ok ? '✓' : a.verif ? '⏳' : '○'} ${e(a.t.label)}${a.verif ? ' (à vérifier)' : ''}</span>`).join('')}</div>
       ${docs.length ? `<div>${docs.map(d => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--gris-bord)">
         <i class="ti ${d.mime === 'application/pdf' ? 'ti-file-type-pdf' : 'ti-photo'}" style="font-size:22px;color:var(--bleu)"></i>
-        <div style="flex:1;min-width:180px"><b>${e(rhTypeLabel(d.type))}</b><div class="an-small an-muted">${e(d.nom)} · ${Math.max(1, Math.round(d.taille / 1024))} Ko · ajouté le ${e(new Date(d.le).toLocaleDateString('fr-FR'))}</div></div>
+        <div style="flex:1;min-width:180px"><b>${e(rhTypeLabel(d.type))}</b><div class="an-small an-muted">${e(d.nom)} · ${Math.max(1, Math.round(d.taille / 1024))} Ko · ajouté le ${e(new Date(d.le).toLocaleDateString('fr-FR'))}${famEnvoi(d.id) ? ' · envoyé par la famille' : ''}</div>
+          ${famEnvoi(d.id) && famEnvoi(d.id).statut === 'a_verifier' ? '<span class="badge badge-orange" style="margin-top:4px">⏳ À vérifier</span>' : ''}</div>
         <button class="an-btn" style="min-height:44px" onclick="rhOuvrir('${e(d.id)}')"><i class="ti ti-eye"></i> Voir</button>
+        ${famEnvoi(d.id) && famEnvoi(d.id).statut === 'a_verifier' ? `<button class="an-btn" style="min-height:44px;color:var(--vert)" onclick="famValiderPiece('${e(d.id)}')"><i class="ti ti-check"></i> Valider</button><button class="an-btn" style="min-height:44px;color:var(--rouge)" onclick="famRefuserPiece('${e(d.id)}')"><i class="ti ti-x"></i> Refuser</button>` : ''}
         <button class="an-btn" style="min-height:44px" onclick="rhChangerType('${e(d.id)}')" title="Changer le type"><i class="ti ti-tag"></i></button>
         <button class="an-btn" style="min-height:44px;color:var(--rouge)" onclick="rhSupprimer('${e(d.id)}')" title="Supprimer"><i class="ti ti-trash"></i></button></div>`).join('')}</div>`
         : '<p class="an-muted">Aucun document. Photographie ou scanne les pièces avec « Ajouter un document ».</p>'}`}
@@ -5669,12 +5678,19 @@ function rhModalTailles(jspId) {
     <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button><button class="btn-save" onclick="rhEnregistrerTailles(${j.id})">💾 Enregistrer</button></div>`);
 }
 function rhEnregistrerTailles(jspId) {
+  const val = k => { const el = document.getElementById('rht-' + k); return el ? el.value.trim() : ''; }, v = {};
+  rhTaillesArticles().forEach(a => { v[a.champ] = val(a.champ); const lg = RH_TAILLES_LONGUEURS[a.id]; if (lg) v[lg.champ] = val(lg.champ); });
+  const ok = habMajTailles(jspId, v);
+  closeModal(); if (!ok) return;
+  saveData(); showToast('Tailles enregistrées'); showSection('fiche-rh');
+}
+// Écrit des tailles dans la dotation Habillement du JSP (la crée si besoin). Ne sauvegarde pas.
+function habMajTailles(jspId, valeurs) {
   if (!DB.habillement) DB.habillement = [];
-  const id = Number(jspId), val = k => { const el = document.getElementById('rht-' + k); return el ? el.value.trim() : ''; };
-  const idx = DB.habillement.findIndex(h => h.jspId === id);
+  const id = Number(jspId), idx = DB.habillement.findIndex(h => h.jspId === id);
   const entry = idx >= 0 ? { ...DB.habillement[idx] } : { jspId: id, gradePorte: '', statut: 'En attente', remarques: '' };
-  rhTaillesArticles().forEach(a => { entry[a.champ] = val(a.champ); const lg = RH_TAILLES_LONGUEURS[a.id]; if (lg) entry[lg.champ] = val(lg.champ); });
-  if (idx < 0 && !rhTaillesArticles().some(a => entry[a.champ])) { closeModal(); return; } // rien saisi : pas de dotation vide
+  Object.assign(entry, valeurs);
+  if (idx < 0 && !rhTaillesArticles().some(a => entry[a.champ])) return false; // rien saisi : pas de dotation vide
   // Même règle que la page Habillement : dotation de base incomplète → « Incomplet » (sauf si déjà validée)
   if (entry.statut !== 'Validé') {
     const base = ['veste', 'poloTsi', 'pantalon', 'casque', 'gants', 'chaussures', 'ceinture', 'parka'];
@@ -5682,7 +5698,7 @@ function rhEnregistrerTailles(jspId) {
   }
   entry.maj = new Date().toLocaleDateString('fr-FR');
   if (idx >= 0) DB.habillement[idx] = entry; else DB.habillement.push(entry);
-  saveData(); closeModal(); showToast('Tailles enregistrées'); showSection('fiche-rh');
+  return true;
 }
 // ── Ajout d'un document (photo ou PDF) ──
 function rhChoisirFichier(jspId) {
@@ -5766,7 +5782,11 @@ async function rhChangerType(id) {
 async function rhSupprimer(id) {
   const d = (rhDocs || []).find(x => x.id === id); if (!d) return;
   if (!confirm('Supprimer définitivement « ' + rhTypeLabel(d.type) + ' » (' + d.nom + ') ?')) return;
-  try { await rhRpc('carnet_docs_rh_supprimer', { p_id: id }); rhDocs = rhDocs.filter(x => x.id !== id); showSection('fiche-rh'); showToast('Document supprimé'); }
+  try {
+    await rhRpc('carnet_docs_rh_supprimer', { p_id: id }); rhDocs = rhDocs.filter(x => x.id !== id);
+    if (famEnvoi(id)) { DB.docsFamille = DB.docsFamille.filter(x => x.id !== id); saveData(); }
+    showSection('fiche-rh'); showToast('Document supprimé');
+  }
   catch (e) { alert(rhErreurTexte(e.message)); }
 }
 // Fiche imprimable (sans les pièces jointes)
@@ -5794,6 +5814,191 @@ function candidaturePrecocher(j) {
     pb_cni: types.has('identite'), pb_auth: types.has('autorisation'), pb_certif: types.has('certificat'),
     pr_cni: types.has('identite'), pr_secu: types.has('secu'), pr_autor: types.has('autorisation') };
   Object.entries(map).forEach(([id, ok]) => { const el = document.getElementById(id); if (el && ok) el.checked = true; });
+}
+// ══════════════════════════════════════════
+//  FAMILLES : PIÈCES DU DOSSIER ET PROFIL DE L'ENFANT
+// ══════════════════════════════════════════
+// Les familles envoient elles-mêmes les pièces qui manquent (photo ou PDF) et proposent des corrections du profil.
+// Rien ne compte tant que le chef de section n'a pas vérifié : DB.docsFamille (statut a_verifier / valide / refuse)
+// et DB.demandesProfil (en_attente / acceptee / refusee). Les familles ne peuvent jamais relire les documents RH.
+// Serveur : carnet_docs_famille_ajouter, carnet_docs_famille_etat, carnet_profil_proposer (sql/2026-12-13_familles_pieces_profil.sql).
+const FAM_A_SIGNER = ['autorisation', 'droitImage', 'contratEngagement'];
+const FAM_CHAMPS = [
+  ['dateNaissance', 'Date de naissance', 'date'], ['lieuNaissance', 'Lieu de naissance'], ['adresse', 'Adresse (n° et rue)'],
+  ['codePostal', 'Code postal', 'cp'], ['ville', 'Ville'], ['numSecu', 'N° de sécurité sociale', 'num'],
+  ['telPere', 'Téléphone du père', 'tel'], ['telMere', 'Téléphone de la mère', 'tel'], ['telJSP', 'Téléphone du jeune', 'tel'], ['email', 'E-mail', 'email']
+];
+const FAM_CONTACT = [['prenom', 'Prénom'], ['nom', 'Nom'], ['lien', 'Lien (père, mère, oncle…)'], ['tel1', 'Téléphone', 'tel'], ['tel2', 'Autre téléphone', 'tel']];
+function famEnvoi(docId) { return (DB.docsFamille || []).find(x => x.id === docId); }
+function famNbAVerifier(jspId) {
+  const ok = x => jspId == null || x.jspId == jspId;
+  return (DB.docsFamille || []).filter(x => x.statut === 'a_verifier' && ok(x)).length + (DB.demandesProfil || []).filter(x => x.statut === 'en_attente' && ok(x)).length;
+}
+function famTraite() { return { traite: dateISOLocale(new Date()), traitePar: currentUser ? currentUser.login || '' : '' }; }
+function famValiderPiece(id) {
+  const x = famEnvoi(id); if (!x) return;
+  Object.assign(x, { statut: 'valide' }, famTraite()); saveData(); showToast('Pièce validée'); showSection('fiche-rh');
+}
+async function famRefuserPiece(id) {
+  const x = famEnvoi(id); if (!x) return;
+  const motif = prompt('Pourquoi refuser cette pièce ? La famille verra ce motif et pourra en renvoyer une.', 'Photo illisible');
+  if (motif === null) return;
+  try { await rhRpc('carnet_docs_rh_supprimer', { p_id: id }); }
+  catch (e) { if (e.message !== 'introuvable') { alert(rhErreurTexte(e.message)); return; } }
+  rhDocs = (rhDocs || []).filter(d => d.id !== id);
+  Object.assign(x, { statut: 'refuse', motif: motif.trim().slice(0, 200) }, famTraite());
+  saveData(); showToast('Pièce refusée : la famille peut en renvoyer une'); showSection('fiche-rh');
+}
+// Propositions de la famille → liste des différences avec la fiche actuelle
+function famLibelleTaille(k) {
+  for (const a of rhTaillesArticles()) {
+    if (a.champ === k) return 'Taille ' + a.label.toLowerCase();
+    const lg = RH_TAILLES_LONGUEURS[a.id]; if (lg && lg.champ === k) return lg.label;
+  }
+  return k;
+}
+function famDifferences(d) {
+  const j = DB.jsps.find(x => x.id == d.jspId) || {}, hab = (DB.habillement || []).find(h => h.jspId == d.jspId) || {}, c = d.champs || {}, l = [];
+  FAM_CHAMPS.forEach(([k, lb, t]) => { if (k in c && (c[k] || '') !== (j[k] || '')) l.push({ cle: k, lb, avant: t === 'date' && j[k] ? fmtDate(j[k]) : j[k], apres: t === 'date' && c[k] ? fmtDate(c[k]) : c[k] }); });
+  ['contact1', 'contact2'].forEach((n, i) => FAM_CONTACT.forEach(([k, lb]) => {
+    const v = (c[n] || {})[k]; if (v !== undefined && (v || '') !== ((j[n] || {})[k] || '')) l.push({ cle: n + '.' + k, lb: "Contact d'urgence " + (i + 1) + ' : ' + lb.toLowerCase(), avant: (j[n] || {})[k], apres: v });
+  }));
+  Object.entries(c.tailles || {}).forEach(([k, v]) => { if ((v || '') !== (hab[k] || '')) l.push({ cle: 'tailles.' + k, lb: famLibelleTaille(k), avant: hab[k], apres: v }); });
+  return l;
+}
+function famProfilsHtml(j) {
+  const e = escTexte, dem = (DB.demandesProfil || []).filter(d => d.jspId == j.id && d.statut === 'en_attente');
+  return dem.map(d => {
+    const diff = famDifferences(d);
+    return `<div class="card" style="grid-column:1/-1;border-left:4px solid var(--rouge)"><h3 style="margin:0 0 4px;font-size:16px"><i class="ti ti-user-edit"></i> Modifications proposées par la famille</h3>
+      <p class="an-small an-muted" style="margin:0 0 8px">Envoyées le ${e(new Date(d.ts).toLocaleDateString('fr-FR'))}. Décoche ce qui ne doit pas être repris, puis applique.</p>
+      ${diff.length ? `<div class="an-scroll"><table class="an-table"><thead><tr><th style="width:44px"></th><th>Information</th><th>Actuellement</th><th>Proposé par la famille</th></tr></thead><tbody>
+        ${diff.map((x, i) => `<tr><td><input type="checkbox" class="fam-diff" data-cle="${e(x.cle)}" checked style="width:22px;height:22px"></td><td>${e(x.lb)}</td><td class="an-muted">${x.avant ? e(x.avant) : '—'}</td><td><b>${x.apres ? e(x.apres) : '(effacé)'}</b></td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="an-muted">Rien de nouveau par rapport à la fiche actuelle.</p>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        ${diff.length ? `<button class="btn-save" style="min-height:44px" onclick="famAppliquerProfil('${e(d.id)}')"><i class="ti ti-check"></i> Appliquer la sélection</button>` : ''}
+        <button class="an-btn" style="min-height:44px;color:var(--rouge)" onclick="famRefuserProfil('${e(d.id)}')"><i class="ti ti-x"></i> ${diff.length ? 'Tout refuser' : 'Classer'}</button></div></div>`;
+  }).join('');
+}
+function famAppliquerProfil(id) {
+  const d = (DB.demandesProfil || []).find(x => x.id === id); if (!d) return;
+  const j = DB.jsps.find(x => x.id == d.jspId); if (!j) return;
+  const c = d.champs || {}, cles = [...document.querySelectorAll('.fam-diff:checked')].map(x => x.dataset.cle), tailles = {};
+  cles.forEach(cle => {
+    const [a, b] = cle.split('.');
+    if (a === 'tailles') tailles[b] = c.tailles[b];
+    else if (b) j[a] = { ...(j[a] || {}), [b]: c[a][b] };
+    else j[a] = c[a];
+  });
+  if (Object.keys(tailles).length) habMajTailles(j.id, tailles);
+  Object.assign(d, { statut: 'acceptee', appliques: cles }, famTraite());
+  saveData(); showToast(cles.length ? 'Fiche mise à jour' : 'Demande classée'); showSection('fiche-rh');
+}
+function famRefuserProfil(id) {
+  const d = (DB.demandesProfil || []).find(x => x.id === id); if (!d) return;
+  if (!confirm('Ne rien reprendre de cette proposition ?')) return;
+  Object.assign(d, { statut: 'refusee' }, famTraite()); saveData(); showSection('fiche-rh');
+}
+
+// ── Côté famille : carte « Dossier » sur l'accueil ──
+let famEtat = null, famErreur = null, famCharge = null;
+function famErreurTexte(code) {
+  return ({ format: 'Ce fichier ne passe pas : envoyez une photo ou un PDF.', taille: 'Fichier trop lourd (5 Mo maximum).', 'hors-ligne': 'Pas de connexion internet. Réessayez plus tard.',
+    trop: 'Le dossier est plein : prévenez le chef de section.', vide: "Vous n'avez rien modifié.", mdp_a_changer: "Changez d'abord votre mot de passe." })[code]
+    || 'Le serveur ne répond pas. Réessayez dans un moment.';
+}
+async function famCharger(force) {
+  if (famCharge) return famCharge;
+  if (famEtat && !force) return;
+  famCharge = (async () => {
+    try { famEtat = await rhRpc('carnet_docs_famille_etat', {}); famErreur = null; }
+    catch (e) { famErreur = famErreurTexte(e.message); }
+  })();
+  try { await famCharge; } finally { famCharge = null; }
+  const z = document.getElementById('famDossier'), j = currentUser && currentUser.role === 'parent' ? getMyJSP() : null;
+  if (z && j) z.innerHTML = famDossierHtml(j);
+}
+function carteDossierFamille(j) {
+  famCharger();
+  return '<div id="famDossier">' + famDossierHtml(j) + '</div>';
+}
+function famDossierHtml(j) {
+  const e = escTexte, n = gradeNum(j.promotion);
+  let h = `<div style="background:white;border-radius:12px;border:1px solid var(--gris-bord);padding:16px;margin-bottom:20px">
+    <div style="font-size:16px;font-weight:700;color:var(--bleu);margin-bottom:4px"><i class="ti ti-folder" aria-hidden="true"></i> Dossier de ${e(j.prenom)}</div>`;
+  if (!famEtat) return h + `<p style="font-size:14px;color:var(--gris-txt)">${famErreur ? e(famErreur) + ` <button class="an-btn" onclick="famCharger(true)">Réessayer</button>` : 'Chargement…'}</p></div>`;
+  const types = new Set(famEtat.types || []), envois = (famEtat.envois || []).slice().sort((a, b) => (a.le || '').localeCompare(b.le || ''));
+  const lignes = DOCS_RH_TYPES.filter(t => t.attendu && t.attendu <= Math.max(n, 1)).map(t => {
+    const env = envois.filter(x => x.type === t.key).pop();
+    let etat, envoyer = true;
+    if (env && env.statut === 'a_verifier') etat = '<span style="color:#b45309">⏳ Reçu, en cours de vérification</span>';
+    else if (types.has(t.key)) { etat = '<span style="color:var(--vert)">✓ Au dossier</span>'; envoyer = false; }
+    else if (env && env.statut === 'refuse') etat = `<span style="color:var(--rouge)">✗ À renvoyer${env.motif ? ' : ' + e(env.motif) : ''}</span>`;
+    else etat = '<span style="color:var(--rouge)">○ À fournir</span>';
+    return { t, etat, envoyer, refait: env && env.statut === 'a_verifier' };
+  });
+  const manque = lignes.filter(l => l.envoyer && !l.refait).length;
+  h += `<p style="font-size:14px;margin:0 0 10px">${manque ? `Il manque <b>${manque} pièce${manque > 1 ? 's' : ''}</b>. Appuyez sur « Envoyer » et prenez la feuille en photo : c'est tout. Le chef de section vérifie ensuite.` : 'Toutes les pièces demandées sont envoyées. Merci !'}</p>`;
+  h += lignes.map(l => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--gris-bord)">
+      <div style="flex:1;min-width:180px"><div style="font-weight:600">${e(l.t.label)}</div><div style="font-size:13px">${l.etat}</div>
+        ${l.envoyer && FAM_A_SIGNER.includes(l.t.key) ? `<a href="${DOSSIER_INSC_FICHIER}" target="_blank" rel="noopener" style="font-size:13px"><i class="ti ti-download"></i> Modèle à imprimer et signer (dans le dossier d'inscription)</a>` : ''}</div>
+      ${l.envoyer ? `<label class="btn-add" style="min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0"><i class="ti ti-camera" aria-hidden="true"></i> ${l.refait ? 'Remplacer' : 'Envoyer'}
+        <input type="file" accept="image/*,application/pdf" style="display:none" onchange="famEnvoyer('${l.t.key}', this)"></label>` : ''}</div>`).join('');
+  const dem = (famEtat.profil || []).slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)).pop();
+  h += `<div style="border-top:1px solid var(--gris-bord);padding-top:12px;margin-top:4px">
+    <button class="btn-add" style="min-height:44px" onclick="famModalProfil()"><i class="ti ti-user-edit" aria-hidden="true"></i> Compléter le profil de ${e(j.prenom)}</button>
+    <div style="font-size:13px;margin-top:6px;color:var(--gris-txt)">${!dem ? 'Adresse, téléphones, contacts d\'urgence, tailles de tenue : vérifiez que tout est juste.'
+      : dem.statut === 'en_attente' ? '⏳ Vos modifications du ' + e(new Date(dem.ts).toLocaleDateString('fr-FR')) + ' attendent la validation du chef de section.'
+      : dem.statut === 'acceptee' ? '✓ Vos dernières modifications ont été prises en compte.' : 'Vos dernières modifications n\'ont pas été reprises : parlez-en au chef de section.'}</div></div>`;
+  return h + '</div>';
+}
+async function famEnvoyer(type, input) {
+  const f = input.files && input.files[0]; if (!f) return;
+  const lab = input.parentElement; lab.style.opacity = '.5'; lab.style.pointerEvents = 'none'; showToast('Envoi en cours…');
+  try {
+    let blob = f, mime = f.type, nom = f.name || 'piece';
+    if (mime !== 'application/pdf') {
+      if (!/^image\//.test(mime) && !/\.(jpe?g|png|webp|heic|heif)$/i.test(nom)) throw new Error('format');
+      blob = await rhAlleger(f); mime = 'image/jpeg'; nom = nom.replace(/\.[^.]+$/, '') + '.jpg';
+    }
+    if (blob.size > 5 * 1024 * 1024) throw new Error('taille');
+    await rhRpc('carnet_docs_famille_ajouter', { p_type: type, p_nom: nom, p_mime: mime, p_b64: await rhLireBase64(blob) });
+    showToast('Merci ! Pièce envoyée');
+  } catch (e) { alert(famErreurTexte(e.message)); }
+  await famCharger(true);
+}
+function famModalProfil() {
+  const j = getMyJSP(); if (!j) return;
+  const e = escTexte, hab = (DB.habillement || []).find(h => h.jspId === j.id) || {};
+  const typeInput = t => t === 'date' ? 'type="date"' : t === 'tel' ? 'type="tel" inputmode="tel"' : t === 'email' ? 'type="email" inputmode="email"' : t === 'cp' || t === 'num' ? 'type="text" inputmode="numeric"' : 'type="text"';
+  const champ = (id, lb, v, t) => `<div class="form-group"><label for="${id}">${e(lb)}</label><input id="${id}" ${typeInput(t)} value="${e(v || '')}" style="min-height:44px;font-size:16px"></div>`;
+  const titre = (ico, t) => `<h4 style="margin:16px 0 6px;color:var(--bleu)"><i class="ti ${ico}"></i> ${t}</h4>`;
+  const grille = x => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px">${x}</div>`;
+  openModal(`<h3><i class="ti ti-user-edit"></i> Profil de ${e(j.prenom)}</h3>
+    <p style="font-size:14px;margin:0 0 6px">Corrigez ou complétez ce qui manque. Le chef de section vérifie avant que ce soit enregistré.</p>
+    ${titre('ti-id', 'Coordonnées')}${grille(FAM_CHAMPS.map(([k, lb, t]) => champ('famp-' + k, lb, j[k], t)).join(''))}
+    ${['contact1', 'contact2'].map((n, i) => titre('ti-phone-call', "Personne à prévenir en cas d'urgence " + (i + 1)) + grille(FAM_CONTACT.map(([k, lb, t]) => champ('famp-' + n + '-' + k, lb, (j[n] || {})[k], t)).join(''))).join('')}
+    ${titre('ti-shirt', 'Tailles de tenue')}<p style="font-size:13px;color:var(--gris-txt);margin:0 0 6px">Si vous ne savez pas, laissez vide : on mesurera à la caserne.</p>
+    ${grille(rhTaillesArticles().filter(a => a.tailles.length > 1).map(a => {
+      const lg = RH_TAILLES_LONGUEURS[a.id];
+      return `<div class="form-group"><label for="famp-t-${a.champ}">${e(a.label)}</label><select id="famp-t-${a.champ}" style="min-height:44px;font-size:16px"><option value="">Je ne sais pas</option>${a.tailles.map(t => `<option ${hab[a.champ] === t ? 'selected' : ''}>${e(t)}</option>`).join('')}</select></div>`
+        + (lg ? champ('famp-t-' + lg.champ, lg.label, hab[lg.champ], 'num') : '');
+    }).join(''))}
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button><button class="btn-save" id="famp-btn" onclick="famEnvoyerProfil()"><i class="ti ti-send"></i> Envoyer au chef de section</button></div>`);
+}
+async function famEnvoyerProfil() {
+  const j = getMyJSP(); if (!j) return;
+  const hab = (DB.habillement || []).find(h => h.jspId === j.id) || {}, val = id => { const el = document.getElementById(id); return el ? el.value.trim() : null; };
+  const champs = {};
+  FAM_CHAMPS.forEach(([k]) => { const v = val('famp-' + k); if (v !== null && v !== (j[k] || '')) champs[k] = v; });
+  ['contact1', 'contact2'].forEach(n => FAM_CONTACT.forEach(([k]) => { const v = val('famp-' + n + '-' + k); if (v !== null && v !== ((j[n] || {})[k] || '')) (champs[n] = champs[n] || {})[k] = v; }));
+  rhTaillesArticles().forEach(a => [a.champ, (RH_TAILLES_LONGUEURS[a.id] || {}).champ].filter(Boolean).forEach(k => {
+    const v = val('famp-t-' + k); if (v !== null && v !== (hab[k] || '')) (champs.tailles = champs.tailles || {})[k] = v;
+  }));
+  if (!Object.keys(champs).length) { alert(famErreurTexte('vide')); return; }
+  const btn = document.getElementById('famp-btn'); if (btn) btn.disabled = true;
+  try { await rhRpc('carnet_profil_proposer', { p_champs: champs }); closeModal(); showToast('Merci ! Le chef de section va vérifier vos modifications.'); famCharger(true); }
+  catch (e) { if (btn) btn.disabled = false; alert(famErreurTexte(e.message)); }
 }
 // ══════════════════════════════════════════
 //  RECHERCHE RAPIDE (admin) : JSP et rubriques
@@ -7254,6 +7459,7 @@ function renderDashboard() {
       <div class="stat-card ${absNE ? 'rouge' : 'vert'}"><i class="ti ti-calendar-x stat-ico" aria-hidden="true"></i><div class="stat-val">${absNE}</div><div class="stat-lbl">Absences non excusées</div></div>
       <div class="stat-card ${retards ? 'orange' : 'vert'}"><i class="ti ti-clock-exclamation stat-ico" aria-hidden="true"></i><div class="stat-val">${retards}</div><div class="stat-lbl">Retards</div></div>
       <div class="stat-card ${reprimandes ? 'rouge' : 'vert'}"><i class="ti ti-alert-triangle stat-ico" aria-hidden="true"></i><div class="stat-val">${reprimandes}</div><div class="stat-lbl">Comportements</div></div>
+      ${typeof peutFicheRH === 'function' && peutFicheRH() && famNbAVerifier(null) ? `<div class="stat-card rouge stat-alerte" style="cursor:pointer" onclick="window._rhJsp=null;showSection('fiche-rh')"><i class="ti ti-bell stat-ico" aria-hidden="true"></i><div class="stat-val">${famNbAVerifier(null)}</div><div class="stat-lbl">Envois des familles à vérifier</div></div>` : ''}
       ${jspsEnAlerte > 0 ? `<div class="stat-card rouge stat-alerte" style="cursor:pointer" onclick="showSection('absences')"><i class="ti ti-urgent stat-ico" aria-hidden="true"></i><div class="stat-val">${jspsEnAlerte}</div><div class="stat-lbl">JSP en alerte absences</div></div>` : ''}
     </div>
     ${carteAnniversaires()}
@@ -7695,7 +7901,7 @@ function deleteJSP(id) {
   DB.resultats = DB.resultats.filter(x=>x.jspId!=id);
   // Compte famille et données liées : sinon ils restent orphelins (ex. dans « Connexions »)
   DB.users = DB.users.filter(u => !(u.role === 'parent' && u.jspId == id));
-  ['icp', 'bilans', 'questionnaireReponses', 'questionnairesAssignes', 'validationsReglement', 'demandesAbsence', 'demandesAttestation', 'attestations'].forEach(k => {
+  ['icp', 'bilans', 'questionnaireReponses', 'questionnairesAssignes', 'validationsReglement', 'demandesAbsence', 'demandesAttestation', 'attestations', 'docsFamille', 'demandesProfil'].forEach(k => {
     if (Array.isArray(DB[k])) DB[k] = DB[k].filter(x => x.jspId != id);
   });
   if (DB.cursusSuivi && DB.cursusSuivi.valeurs) delete DB.cursusSuivi.valeurs[id];
@@ -17749,6 +17955,7 @@ function renderParentAccueil() {
   // « Ce mois-ci » + ce qui attend la famille
   html2 += carteMoisParent(j, _pres);
   html2 += parentBadgesHtml(j);
+  html2 += carteDossierFamille(j);
 
   // Stats cards
   html2 += compteurAbsencesFamille(j);
