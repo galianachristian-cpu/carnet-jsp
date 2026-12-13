@@ -5576,9 +5576,50 @@ function rhAttendues(j) {
   const n = gradeNum(j.promotion), docs = rhDocsJSP(j.id);
   const verifie = d => { const f = famEnvoi(d.id); return !f || f.statut !== 'a_verifier'; };
   return DOCS_RH_TYPES.filter(t => t.attendu && t.attendu <= Math.max(n, 1)).map(t => {
-    const du = docs.filter(d => d.type === t.key);
-    return { t, ok: du.some(verifie), verif: du.length > 0 && !du.some(verifie) };
+    const du = docs.filter(d => d.type === t.key), dv = du.filter(verifie);
+    const v = dv.length ? rhEtatValidite(dv.map(rhValidite)) : null;
+    return { t, ok: !!v && v.etat !== 'expire', verif: du.length > 0 && !dv.length, expire: !!v && v.etat === 'expire', bientot: !!v && v.etat === 'bientot', jusquau: v && v.jusquau, jours: v && v.jours };
   });
+}
+// ── Validité des pièces : certificat médical et aptitude valables un an (date modifiable pièce par pièce) ──
+// DB.docsValidite = [{ id (document), jspId, type, jusquau: 'AAAA-MM-JJ' ou '' (sans limite) }] : visible de la famille du JSP.
+const RH_DUREE_MOIS = { certificat: 12, aptitudeSP: 12 };
+function rhAjoutMois(iso, m) { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); d.setMonth(d.getMonth() + m); return dateISOLocale(d); }
+function rhValiditeEnr(docId) { return (DB.docsValidite || []).find(x => x.id === docId); }
+function rhValiditeCalculee(d) { const m = RH_DUREE_MOIS[d.type]; return m && d.le ? rhAjoutMois(d.le, m) : null; }
+function rhValidite(d) { const v = rhValiditeEnr(d.id); return v ? (v.jusquau || null) : rhValiditeCalculee(d); }
+function rhJoursRestants(iso) { return Math.round((new Date(iso + 'T12:00:00') - new Date(dateISOLocale(new Date()) + 'T12:00:00')) / 864e5); }
+// Plusieurs pièces du même type : c'est la plus récente qui compte (null = sans date limite)
+function rhEtatValidite(dates) {
+  if (!dates.length || dates.some(x => !x)) return { etat: 'ok' };
+  const jusquau = dates.slice().sort().pop(), jours = rhJoursRestants(jusquau);
+  return { etat: jours < 0 ? 'expire' : jours <= 30 ? 'bientot' : 'ok', jusquau, jours };
+}
+function rhNoterValidite(d, jusquau) {
+  DB.docsValidite = (DB.docsValidite || []).filter(x => x.id !== d.id);
+  DB.docsValidite.push({ id: d.id, jspId: Number(d.jsp != null ? d.jsp : d.jspId), type: d.type, jusquau: jusquau || '' });
+}
+function rhModalValidite(docId) {
+  const d = (rhDocs || []).find(x => x.id === docId); if (!d) return;
+  const e = escTexte, v = rhValidite(d);
+  openModal(`<h3><i class="ti ti-calendar-time"></i> Validité : ${e(rhTypeLabel(d.type))}</h3>
+    <div class="form-group"><label for="rhv_date">Valable jusqu'au</label><input id="rhv_date" type="date" value="${e(v || '')}" style="min-height:44px;font-size:16px"></div>
+    <p class="an-small an-muted">La pièce passe en orange un mois avant, puis en « à fournir » une fois la date passée. La famille voit le compte à rebours.${RH_DUREE_MOIS[d.type] ? ' Par défaut : ' + RH_DUREE_MOIS[d.type] + ' mois après le dépôt.' : ''}</p>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button>
+      <button class="an-btn" style="min-height:44px" onclick="rhEnregistrerValidite('${e(d.id)}', true)">Sans date limite</button>
+      <button class="btn-save" onclick="rhEnregistrerValidite('${e(d.id)}')">💾 Enregistrer</button></div>`);
+}
+function rhEnregistrerValidite(docId, sansLimite) {
+  const d = (rhDocs || []).find(x => x.id === docId); if (!d) return;
+  const v = sansLimite ? '' : (document.getElementById('rhv_date').value || '');
+  rhNoterValidite(d, v); saveData(); closeModal(); showToast('Validité enregistrée'); showSection('fiche-rh');
+}
+// Dates calculées (dépôt + 12 mois) pas encore enregistrées : la famille ne les voit pas tant qu'elles ne le sont pas
+function rhValiditesAPartager() { return (rhDocs || []).filter(d => !rhValiditeEnr(d.id) && rhValiditeCalculee(d) && (!famEnvoi(d.id) || famEnvoi(d.id).statut !== 'a_verifier')); }
+function rhPartagerValidites() {
+  const l = rhValiditesAPartager(); if (!l.length) return;
+  l.forEach(d => rhNoterValidite(d, rhValiditeCalculee(d)));
+  saveData(); showToast(l.length + ' date' + (l.length > 1 ? 's' : '') + ' de validité partagée' + (l.length > 1 ? 's' : '') + ' avec les familles'); showSection('fiche-rh');
 }
 function rhHtml() {
   const e = escTexte, j = (DB.jsps || []).find(x => x.id == window._rhJsp);
@@ -5639,13 +5680,14 @@ function rhHtml() {
     </div>
     <div class="card" style="grid-column:1/-1"><h3 style="margin:0 0 6px;font-size:16px"><i class="ti ti-paperclip"></i> Documents</h3>
       ${rhDocs === null ? '<p class="an-muted">Chargement…</p>' : `
-      <div style="margin-bottom:10px">${att.map(a => `<span class="badge ${a.ok ? 'badge-vert' : 'badge-orange'}" style="margin:2px">${a.ok ? '✓' : a.verif ? '⏳' : '○'} ${e(a.t.label)}${a.verif ? ' (à vérifier)' : ''}</span>`).join('')}</div>
+      <div style="margin-bottom:10px">${att.map(a => `<span class="badge ${a.ok && !a.bientot ? 'badge-vert' : 'badge-orange'}" style="margin:2px">${a.expire ? '⌛' : a.bientot ? '⏰' : a.ok ? '✓' : a.verif ? '⏳' : '○'} ${e(a.t.label)}${a.verif ? ' (à vérifier)' : a.expire ? ' (expiré le ' + fmtDate(a.jusquau) + ')' : a.bientot ? ' (expire dans ' + a.jours + ' j)' : ''}</span>`).join('')}</div>
       ${docs.length ? `<div>${docs.map(d => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--gris-bord)">
         <i class="ti ${d.mime === 'application/pdf' ? 'ti-file-type-pdf' : 'ti-photo'}" style="font-size:22px;color:var(--bleu)"></i>
-        <div style="flex:1;min-width:180px"><b>${e(rhTypeLabel(d.type))}</b><div class="an-small an-muted">${e(d.nom)} · ${Math.max(1, Math.round(d.taille / 1024))} Ko · ajouté le ${e(new Date(d.le).toLocaleDateString('fr-FR'))}${famEnvoi(d.id) ? ' · envoyé par la famille' : ''}</div>
+        <div style="flex:1;min-width:180px"><b>${e(rhTypeLabel(d.type))}</b><div class="an-small an-muted">${e(d.nom)} · ${Math.max(1, Math.round(d.taille / 1024))} Ko · ajouté le ${e(new Date(d.le).toLocaleDateString('fr-FR'))}${famEnvoi(d.id) ? ' · envoyé par la famille' : ''}${rhValidite(d) ? ' · valable jusqu\'au ' + fmtDate(rhValidite(d)) + (rhValiditeEnr(d.id) ? '' : ' (calculé)') : ''}</div>
           ${famEnvoi(d.id) && famEnvoi(d.id).statut === 'a_verifier' ? '<span class="badge badge-orange" style="margin-top:4px">⏳ À vérifier</span>' : ''}</div>
         <button class="an-btn" style="min-height:44px" onclick="rhOuvrir('${e(d.id)}')"><i class="ti ti-eye"></i> Voir</button>
         ${famEnvoi(d.id) && famEnvoi(d.id).statut === 'a_verifier' ? `<button class="an-btn" style="min-height:44px;color:var(--vert)" onclick="famValiderPiece('${e(d.id)}')"><i class="ti ti-check"></i> Valider</button><button class="an-btn" style="min-height:44px;color:var(--rouge)" onclick="famRefuserPiece('${e(d.id)}')"><i class="ti ti-x"></i> Refuser</button>` : ''}
+        <button class="an-btn" style="min-height:44px" onclick="rhModalValidite('${e(d.id)}')" title="Date de validité"><i class="ti ti-calendar-time"></i></button>
         <button class="an-btn" style="min-height:44px" onclick="rhChangerType('${e(d.id)}')" title="Changer le type"><i class="ti ti-tag"></i></button>
         <button class="an-btn" style="min-height:44px;color:var(--rouge)" onclick="rhSupprimer('${e(d.id)}')" title="Supprimer"><i class="ti ti-trash"></i></button></div>`).join('')}</div>`
         : '<p class="an-muted">Aucun document. Photographie ou scanne les pièces avec « Ajouter un document ».</p>'}`}
@@ -5711,11 +5753,14 @@ const RH_PASTILLES = {
   ok: { c: '#166534', bg: '#dcfce7', t: '✓', l: 'Au dossier' },
   verif: { c: '#92400e', bg: '#fef3c7', t: '⏳', l: 'Envoyé par la famille, à vérifier' },
   refuse: { c: '#991b1b', bg: '#fee2e2', t: '↺', l: 'Refusé, la famille doit renvoyer' },
+  bientot: { c: '#9a3412', bg: '#ffedd5', t: '⏰', l: 'À renouveler (moins d\'un mois)' },
+  expire: { c: '#991b1b', bg: '#fee2e2', t: '⌛', l: 'Expiré' },
   manque: { c: '#991b1b', bg: '#fee2e2', t: '✗', l: 'Manquant' },
   pasEncore: { c: '#9ca3af', bg: 'transparent', t: '·', l: 'Pas encore demandé à ce grade' }
 };
 function rhEtatPiece(j, a) {
-  if (a.ok) return 'ok';
+  if (a.expire) return 'expire';
+  if (a.ok) return a.bientot ? 'bientot' : 'ok';
   if (a.verif) return 'verif';
   return (DB.docsFamille || []).some(x => x.jspId == j.id && x.type === a.t.key && x.statut === 'refuse') ? 'refuse' : 'manque';
 }
@@ -5725,26 +5770,96 @@ function rhTableauHtml(jsps) {
   const types = DOCS_RH_TYPES.filter(t => t.attendu);
   const lignes = jsps.map(j => {
     const att = rhAttendues(j), parType = {}; att.forEach(a => { parType[a.t.key] = rhEtatPiece(j, a); });
-    return { j, parType, manque: Object.values(parType).filter(v => v === 'manque' || v === 'refuse').length, verif: Object.values(parType).filter(v => v === 'verif').length };
+    const nb = k => Object.values(parType).filter(v => k.includes(v)).length;
+    return { j, att, parType, manque: nb(['manque', 'refuse', 'expire']), verif: nb(['verif']), bientot: nb(['bientot']) };
   });
-  const totManque = lignes.reduce((n, l) => n + l.manque, 0), totVerif = lignes.reduce((n, l) => n + l.verif, 0), complets = lignes.filter(l => !l.manque && !l.verif).length;
+  window._rhLignes = lignes;
+  const totManque = lignes.reduce((n, l) => n + l.manque, 0), totVerif = lignes.reduce((n, l) => n + l.verif, 0), totBientot = lignes.reduce((n, l) => n + l.bientot, 0);
+  const complets = lignes.filter(l => !l.manque && !l.verif).length, aPartager = rhValiditesAPartager().length;
   const pastille = k => { const p = RH_PASTILLES[k]; return `<span title="${e(p.l)}" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:${p.bg};color:${p.c};font-weight:700;font-size:15px">${p.t}</span>`; };
   const resume = (n, txt, couleur) => `<div class="card" style="flex:1;min-width:140px;text-align:center;padding:10px"><div style="font-size:26px;font-weight:800;color:${couleur}">${n}</div><div class="an-small">${txt}</div></div>`;
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       ${resume(totManque, 'pièce' + (totManque > 1 ? 's' : '') + ' manquante' + (totManque > 1 ? 's' : ''), totManque ? 'var(--rouge)' : 'var(--vert)')}
       ${resume(totVerif, 'à vérifier', totVerif ? '#b45309' : 'var(--vert)')}
+      ${resume(totBientot, 'à renouveler ce mois-ci', totBientot ? '#c2410c' : 'var(--vert)')}
       ${resume(complets + '/' + lignes.length, 'dossiers complets', 'var(--vert)')}</div>
-    <div class="an-small" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px">${['ok', 'verif', 'refuse', 'manque', 'pasEncore'].map(k => `<span style="display:inline-flex;align-items:center;gap:4px">${pastille(k)} ${e(RH_PASTILLES[k].l)}</span>`).join('')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="an-btn" style="min-height:44px" onclick="rhImprimerTableau()"><i class="ti ti-printer"></i> Imprimer le tableau</button>
+      ${aPartager ? `<button class="an-btn" style="min-height:44px" onclick="rhPartagerValidites()" title="Certificats et aptitudes déjà au dossier : date de dépôt + 12 mois"><i class="ti ti-calendar-share"></i> Montrer aux familles les dates de fin de validité (${aPartager})</button>` : ''}</div>
+    <div class="an-small" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px">${['ok', 'bientot', 'verif', 'refuse', 'expire', 'manque', 'pasEncore'].map(k => `<span style="display:inline-flex;align-items:center;gap:4px">${pastille(k)} ${e(RH_PASTILLES[k].l)}</span>`).join('')}</div>
     <div class="an-scroll" style="max-height:70vh"><table class="an-table" style="border-collapse:separate;border-spacing:0">
       <thead><tr><th style="position:sticky;left:0;top:0;background:var(--bleu);color:#fff;z-index:2;min-width:140px">JSP</th>
         ${types.map(t => `<th style="position:sticky;top:0;background:var(--bleu);color:#fff;text-align:center;font-size:12px;min-width:58px" title="${e(t.label)}">${e(RH_COURT[t.key] || t.label)}</th>`).join('')}
         <th style="position:sticky;top:0;background:var(--bleu);color:#fff;text-align:center">Manque</th></tr></thead>
       <tbody>${lignes.map(l => `<tr class="ligne-cliquable" style="cursor:pointer" onclick="ouvrirFicheRH(${l.j.id})">
-        <td style="position:sticky;left:0;background:var(--blanc);z-index:1"><b>${e(l.j.prenom)} ${e(l.j.nom)}</b><div class="an-small an-muted">${e(l.j.promotion || '')}</div></td>
+        <td style="position:sticky;left:0;background:var(--blanc);z-index:1"><b>${e(l.j.prenom)} ${e(l.j.nom)}</b><div class="an-small an-muted">${e(l.j.promotion || '')}</div>
+          ${l.manque || l.bientot ? `<button class="an-btn" style="min-height:40px;margin-top:4px" onclick="event.stopPropagation();rhRelancer(${l.j.id})"><i class="ti ti-send"></i> Relancer</button>` : ''}</td>
         ${types.map(t => `<td style="text-align:center">${pastille(l.parType[t.key] || 'pasEncore')}</td>`).join('')}
-        <td style="text-align:center;font-weight:800;color:${l.manque ? 'var(--rouge)' : 'var(--vert)'}">${l.manque || '✓'}</td></tr>`).join('') || `<tr><td colspan="${types.length + 2}" class="an-muted">Aucun JSP.</td></tr>`}</tbody>
+        <td style="text-align:center;font-weight:800;color:${l.manque ? 'var(--rouge)' : 'var(--vert)'}">${l.manque || '✓'}${rhDerniereRelance(l.j.id) ? `<div class="an-small an-muted" style="font-weight:400">relancé le ${fmtDate(rhDerniereRelance(l.j.id))}</div>` : ''}</td></tr>`).join('') || `<tr><td colspan="${types.length + 2}" class="an-muted">Aucun JSP.</td></tr>`}</tbody>
     </table></div>
     <p class="an-small an-muted" style="margin-top:8px">Touche une ligne pour ouvrir la fiche du JSP et ajouter ou vérifier ses pièces.</p>`;
+}
+// ── Relance d'une famille (WhatsApp ou e-mail préparé : c'est toujours le chef de section qui envoie) ──
+// DB.relancesRH = [{ jspId, date, par, canal }]
+function rhDe(prenom) { return (/^[aeiouyhàâéèêëîïôöûü]/i.test(prenom || '') ? "d'" : 'de ') + (prenom || ''); }
+function rhDerniereRelance(jspId) { const l = (DB.relancesRH || []).filter(x => x.jspId == jspId).map(x => x.date).sort(); return l.length ? l.pop() : null; }
+function rhTexteRelance(j) {
+  const att = rhAttendues(j), l = [];
+  att.forEach(a => {
+    if (a.expire) l.push('• ' + a.t.label + ' (plus valable depuis le ' + fmtDate(a.jusquau) + ')');
+    else if (a.ok && a.bientot) l.push('• ' + a.t.label + ' (à renouveler avant le ' + fmtDate(a.jusquau) + ')');
+    else if (!a.ok && !a.verif) l.push('• ' + a.t.label);
+  });
+  return 'Bonjour,\n\nPour le dossier JSP ' + rhDe(j.prenom) + ', il nous manque :\n' + l.join('\n')
+    + '\n\nVous pouvez les envoyer directement depuis l\'appli Carnet JSP : page d\'accueil, carte « Dossier ' + rhDe(j.prenom) + ' », bouton « Envoyer ». Une photo prise avec le téléphone suffit.\n'
+    + LIEN_APP_JSP + '\n\nMerci !\nChef Galiana · Section JSP Cruzy-Quarante';
+}
+function rhRelancer(jspId) {
+  const j = DB.jsps.find(x => x.id == jspId); if (!j) return;
+  const e = escTexte, tels = [];
+  [['Maman', j.telMere], ['Papa', j.telPere]].forEach(t => { const n = waNumero(t[1]); if (n && !tels.some(x => x.num === n)) tels.push({ lbl: t[0], num: n }); });
+  const der = rhDerniereRelance(j.id);
+  openModalWide(`<h3><i class="ti ti-send"></i> Relancer la famille de ${e(j.prenom)} ${e(j.nom)}</h3>
+    ${der ? `<p class="an-small an-muted">Dernière relance le ${fmtDate(der)}.</p>` : ''}
+    <textarea id="rhr_txt" rows="11" style="width:100%;font-size:14px;border-radius:8px;padding:10px">${e(rhTexteRelance(j))}</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px">
+      ${tels.map(t => `<button class="btn-add" style="background:#25D366;min-height:44px" onclick="rhRelanceOuvrir(${j.id},'wa','${t.num}')"><i class="ti ti-brand-whatsapp"></i> ${e(t.lbl)}</button>`).join('')}
+      <button class="btn-add" style="background:#25D366;min-height:44px" onclick="rhRelanceOuvrir(${j.id},'wa','')"><i class="ti ti-brand-whatsapp"></i> Choisir le contact</button>
+      ${j.email ? `<button class="btn-add" style="min-height:44px" onclick="rhRelanceOuvrir(${j.id},'mail')"><i class="ti ti-mail"></i> E-mail</button>` : ''}
+      <button class="an-btn" style="min-height:44px" onclick="rhRelanceOuvrir(${j.id},'copie')"><i class="ti ti-copy"></i> Copier le texte</button></div>
+    <p id="rhr_aide" class="an-small an-muted" style="text-align:center;margin:10px 0 0">Le message s'ouvre dans WhatsApp ou ta messagerie : c'est toi qui appuies sur Envoyer.</p>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Fermer</button>
+      <button class="btn-save" id="rhr_ok" style="display:none" onclick="rhRelanceNoter(${j.id})"><i class="ti ti-check"></i> C'est envoyé</button></div>`);
+}
+function rhRelanceOuvrir(jspId, canal, num) {
+  const j = DB.jsps.find(x => x.id == jspId); if (!j) return;
+  const txt = (document.getElementById('rhr_txt') || {}).value || rhTexteRelance(j);
+  window._rhrCanal = canal;
+  if (canal === 'wa') window.open('https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(txt), '_blank');
+  else if (canal === 'mail') location.href = 'mailto:' + encodeURIComponent(j.email) + '?subject=' + encodeURIComponent('Dossier JSP de ' + j.prenom + ' : pièces à envoyer') + '&body=' + encodeURIComponent(txt);
+  else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('Texte copié'), () => {});
+  const ok = document.getElementById('rhr_ok'); if (ok) ok.style.display = '';
+  const aide = document.getElementById('rhr_aide'); if (aide) aide.textContent = 'Une fois le message envoyé, appuie sur « C\'est envoyé » pour noter la relance.';
+}
+function rhRelanceNoter(jspId) {
+  (DB.relancesRH = DB.relancesRH || []).push({ jspId: Number(jspId), date: dateISOLocale(new Date()), par: currentUser ? currentUser.login || '' : '', canal: window._rhrCanal || '' });
+  saveData(); closeModal(); showToast('Relance notée'); showSection('fiche-rh');
+}
+// ── Tableau des pièces manquantes à imprimer (paysage) ──
+function rhImprimerTableau() {
+  const lignes = window._rhLignes || [], e = escTexte, types = DOCS_RH_TYPES.filter(t => t.attendu);
+  const w = window.open('', '_blank'); if (!w) { alert('Autorise les fenêtres pour imprimer.'); return; }
+  const cel = k => { const p = RH_PASTILLES[k]; return `<td style="text-align:center;color:${p.c};background:${p.bg === 'transparent' ? '#fff' : p.bg};font-weight:700">${p.t}</td>`; };
+  w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Pièces manquantes — Fiches RH</title>
+    <style>@page{size:A4 landscape;margin:10mm}body{font-family:Arial,sans-serif;color:#111;margin:0}h1{font-size:18px;margin:0 0 4px}
+    table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}th,td{border:1px solid #999;padding:4px}th{background:#1e3a5f;color:#fff;font-size:10px}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.leg span{margin-right:14px;font-size:11px}</style></head><body>
+    <h1>Fiches RH — pièces manquantes</h1><div style="font-size:12px">Section JSP Cruzy-Quarante · imprimé le ${new Date().toLocaleDateString('fr-FR')}</div>
+    <div class="leg" style="margin-top:6px">${['ok', 'bientot', 'verif', 'refuse', 'expire', 'manque', 'pasEncore'].map(k => `<span><b style="color:${RH_PASTILLES[k].c}">${RH_PASTILLES[k].t}</b> ${e(RH_PASTILLES[k].l)}</span>`).join('')}</div>
+    <table><thead><tr><th style="text-align:left">JSP</th>${types.map(t => `<th>${e(RH_COURT[t.key] || t.label)}</th>`).join('')}<th>Manque</th></tr></thead>
+    <tbody>${lignes.map(l => `<tr><td><b>${e(l.j.prenom)} ${e(l.j.nom)}</b> <span style="color:#555">${e(l.j.promotion || '')}</span></td>${types.map(t => cel(l.parType[t.key] || 'pasEncore')).join('')}<td style="text-align:center;font-weight:700">${l.manque || '✓'}</td></tr>`).join('')}</tbody></table>
+    <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
+  w.document.close();
 }
 // ── Ajout d'un document (photo ou PDF) ──
 function rhChoisirFichier(jspId) {
@@ -5778,7 +5893,7 @@ async function rhEnvoyer(jspId) {
   const inp = document.getElementById('rh_fichier'), type = document.getElementById('rh_type').value, st = document.getElementById('rh_statut'), btn = document.getElementById('rh_btn');
   const fichiers = [...(inp.files || [])];
   if (!fichiers.length) { st.textContent = 'Choisis un fichier.'; return; }
-  btn.disabled = true; let n = 0;
+  btn.disabled = true; let n = 0; const avant = new Set((rhDocs || []).map(d => d.id));
   try {
     for (const f of fichiers) {
       st.textContent = 'Envoi de « ' + f.name + ' »…';
@@ -5797,6 +5912,8 @@ async function rhEnvoyer(jspId) {
   }
   closeModal(); showToast(n > 1 ? n + ' documents enregistrés' : 'Document enregistré');
   await rhCharger(true);
+  const nouv = (rhDocs || []).filter(d => !avant.has(d.id) && rhValiditeCalculee(d));
+  if (nouv.length) { nouv.forEach(d => rhNoterValidite(d, rhValiditeCalculee(d))); saveData(); }
   dinscDepuisRH(jspId, type);
   // La pièce correspond à une étape de formation pas encore validée : on propose de la valider
   const t = DOCS_RH_TYPES.find(x => x.key === type), j = DB.jsps.find(x => x.id == jspId), C = getCursus();
@@ -5830,7 +5947,9 @@ async function rhSupprimer(id) {
   if (!confirm('Supprimer définitivement « ' + rhTypeLabel(d.type) + ' » (' + d.nom + ') ?')) return;
   try {
     await rhRpc('carnet_docs_rh_supprimer', { p_id: id }); rhDocs = rhDocs.filter(x => x.id !== id);
-    if (famEnvoi(id)) { DB.docsFamille = DB.docsFamille.filter(x => x.id !== id); saveData(); }
+    const avant = JSON.stringify([DB.docsFamille, DB.docsValidite]);
+    DB.docsFamille = (DB.docsFamille || []).filter(x => x.id !== id); DB.docsValidite = (DB.docsValidite || []).filter(x => x.id !== id);
+    if (JSON.stringify([DB.docsFamille, DB.docsValidite]) !== avant) saveData();
     showSection('fiche-rh'); showToast('Document supprimé');
   }
   catch (e) { alert(rhErreurTexte(e.message)); }
@@ -5883,7 +6002,9 @@ function famNbAVerifier(jspId) {
 function famTraite() { return { traite: dateISOLocale(new Date()), traitePar: currentUser ? currentUser.login || '' : '' }; }
 function famValiderPiece(id) {
   const x = famEnvoi(id); if (!x) return;
-  Object.assign(x, { statut: 'valide' }, famTraite()); saveData(); showToast('Pièce validée'); showSection('fiche-rh');
+  Object.assign(x, { statut: 'valide' }, famTraite());
+  const d = (rhDocs || []).find(y => y.id === id); if (d && rhValiditeCalculee(d) && !rhValiditeEnr(id)) rhNoterValidite(d, rhAjoutMois(dateISOLocale(new Date()), RH_DUREE_MOIS[d.type]));
+  saveData(); showToast('Pièce validée'); showSection('fiche-rh');
 }
 async function famRefuserPiece(id) {
   const x = famEnvoi(id); if (!x) return;
@@ -5971,20 +6092,23 @@ function carteDossierFamille(j) {
 function famDossierHtml(j) {
   const e = escTexte, n = gradeNum(j.promotion);
   let h = `<div style="background:white;border-radius:12px;border:1px solid var(--gris-bord);padding:16px;margin-bottom:20px">
-    <div style="font-size:16px;font-weight:700;color:var(--bleu);margin-bottom:4px"><i class="ti ti-folder" aria-hidden="true"></i> Dossier de ${e(j.prenom)}</div>`;
+    <div style="font-size:16px;font-weight:700;color:var(--bleu);margin-bottom:4px"><i class="ti ti-folder" aria-hidden="true"></i> Dossier ${e(rhDe(j.prenom))}</div>`;
   if (!famEtat) return h + `<p style="font-size:14px;color:var(--gris-txt)">${famErreur ? e(famErreur) + ` <button class="an-btn" onclick="famCharger(true)">Réessayer</button>` : 'Chargement…'}</p></div>`;
   const types = new Set(famEtat.types || []), envois = (famEtat.envois || []).slice().sort((a, b) => (a.le || '').localeCompare(b.le || ''));
   const lignes = DOCS_RH_TYPES.filter(t => t.attendu && t.attendu <= Math.max(n, 1)).map(t => {
     const env = envois.filter(x => x.type === t.key).pop();
     let etat, envoyer = true;
+    const val = types.has(t.key) ? rhEtatValidite((DB.docsValidite || []).filter(x => x.jspId == j.id && x.type === t.key).map(x => x.jusquau || null)) : null;
     if (env && env.statut === 'a_verifier') etat = '<span style="color:#b45309">⏳ Reçu, en cours de vérification</span>';
-    else if (types.has(t.key)) { etat = '<span style="color:var(--vert)">✓ Au dossier</span>'; envoyer = false; }
+    else if (val && val.etat === 'expire') etat = `<span style="color:var(--rouge)">⌛ Plus valable depuis le ${fmtDate(val.jusquau)} : à renvoyer</span>`;
+    else if (val && val.etat === 'bientot') etat = `<span style="color:#c2410c;font-weight:700">⏰ À renouveler ${val.jours ? 'dans ' + val.jours + ' jour' + (val.jours > 1 ? 's' : '') : "aujourd'hui"} (avant le ${fmtDate(val.jusquau)})</span>`;
+    else if (types.has(t.key)) { etat = '<span style="color:var(--vert)">✓ Au dossier</span>' + (val && val.jusquau ? `<span style="color:var(--gris-txt)"> · valable jusqu'au ${fmtDate(val.jusquau)}</span>` : ''); envoyer = false; }
     else if (env && env.statut === 'refuse') etat = `<span style="color:var(--rouge)">✗ À renvoyer${env.motif ? ' : ' + e(env.motif) : ''}</span>`;
     else etat = '<span style="color:var(--rouge)">○ À fournir</span>';
-    return { t, etat, envoyer, refait: env && env.statut === 'a_verifier' };
+    return { t, etat, envoyer, refait: env && env.statut === 'a_verifier', bientot: val && val.etat === 'bientot' };
   });
-  const manque = lignes.filter(l => l.envoyer && !l.refait).length;
-  h += `<p style="font-size:14px;margin:0 0 10px">${manque ? `Il manque <b>${manque} pièce${manque > 1 ? 's' : ''}</b>. Appuyez sur « Envoyer » et prenez la feuille en photo : c'est tout. Le chef de section vérifie ensuite.` : 'Toutes les pièces demandées sont envoyées. Merci !'}</p>`;
+  const manque = lignes.filter(l => l.envoyer && !l.refait && !l.bientot).length, bientot = lignes.filter(l => l.bientot).length;
+  h += `<p style="font-size:14px;margin:0 0 10px">${manque ? `Il manque <b>${manque} pièce${manque > 1 ? 's' : ''}</b>. Appuyez sur « Envoyer » et prenez la feuille en photo : c'est tout. Le chef de section vérifie ensuite.` : (bientot ? '' : 'Toutes les pièces demandées sont envoyées. Merci !')}${bientot ? ` <b style="color:#c2410c">${bientot} pièce${bientot > 1 ? 's' : ''} arrive${bientot > 1 ? 'nt' : ''} bientôt en fin de validité.</b>` : ''}</p>`;
   h += lignes.map(l => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--gris-bord)">
       <div style="flex:1;min-width:180px"><div style="font-weight:600">${e(l.t.label)}</div><div style="font-size:13px">${l.etat}</div>
         ${l.envoyer && FAM_A_SIGNER.includes(l.t.key) ? `<a href="${DOSSIER_INSC_FICHIER}" target="_blank" rel="noopener" style="font-size:13px"><i class="ti ti-download"></i> Modèle à imprimer et signer (dans le dossier d'inscription)</a>` : ''}</div>
@@ -7947,7 +8071,7 @@ function deleteJSP(id) {
   DB.resultats = DB.resultats.filter(x=>x.jspId!=id);
   // Compte famille et données liées : sinon ils restent orphelins (ex. dans « Connexions »)
   DB.users = DB.users.filter(u => !(u.role === 'parent' && u.jspId == id));
-  ['icp', 'bilans', 'questionnaireReponses', 'questionnairesAssignes', 'validationsReglement', 'demandesAbsence', 'demandesAttestation', 'attestations', 'docsFamille', 'demandesProfil'].forEach(k => {
+  ['icp', 'bilans', 'questionnaireReponses', 'questionnairesAssignes', 'validationsReglement', 'demandesAbsence', 'demandesAttestation', 'attestations', 'docsFamille', 'demandesProfil', 'docsValidite', 'relancesRH'].forEach(k => {
     if (Array.isArray(DB[k])) DB[k] = DB[k].filter(x => x.jspId != id);
   });
   if (DB.cursusSuivi && DB.cursusSuivi.valeurs) delete DB.cursusSuivi.valeurs[id];
