@@ -1015,6 +1015,39 @@
   .fj-jauge-barre i { display: block; height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
   .fj-jauge small { display: block; font-size: 12px; color: var(--gris-txt); margin-top: 4px; }
   .fj-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  /* Progression par JSP */
+  .pg-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .pg-carte { text-align: left; font: inherit; color: inherit; background: var(--blanc, #fff); border: 1px solid var(--gris-bord); border-left: 5px solid var(--gris-bord); border-radius: 14px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 10px; }
+  .pg-carte:active { transform: scale(.99); }
+  .pg-carte.promo-1 { border-left-color: #64748b; } .pg-carte.promo-2 { border-left-color: #ca8a04; } .pg-carte.promo-3 { border-left-color: #ea580c; } .pg-carte.promo-4 { border-left-color: #16a34a; }
+  .pg-tete { display: flex; gap: 10px; align-items: center; font-size: 16px; }
+  .pg-av { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: none; }
+  .pg-init { display: inline-flex; align-items: center; justify-content: center; background: var(--bleu); color: #fff; font-weight: 700; }
+  .pg-inds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .pg-inds-grand { padding: 14px; margin-bottom: 12px; gap: 14px; }
+  .pg-inds-grand .pg-ind-v { font-size: 24px; }
+  .pg-ind { min-width: 0; }
+  .pg-ind-t { font-size: 12px; color: var(--gris-txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pg-ind-v { font-size: 18px; font-weight: 800; line-height: 1.3; }
+  .pg-ind-s { font-size: 11px; color: var(--gris-txt); line-height: 1.3; }
+  .pg-barre { height: 7px; border-radius: 4px; background: var(--gris-bord); overflow: hidden; margin: 3px 0; }
+  .pg-barre span { display: block; height: 100%; border-radius: 4px; }
+  .pg-alerte { font-size: 13px; color: var(--rouge); background: var(--rouge-pale); border-radius: 8px; padding: 6px 10px; font-weight: 600; }
+  .pg-ok { font-size: 13px; color: var(--vert); font-weight: 600; }
+  .pg-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .pg-bloc { padding: 14px; }
+  .pg-bloc-t { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .pg-bloc-t h3 { margin: 0; font-size: 16px; }
+  .pg-liste { max-height: 320px; overflow: auto; }
+  .pg-ligne { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--gris-bord); font-size: 14px; }
+  .pg-pt { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .pg-cols { display: flex; gap: 6px; align-items: flex-end; overflow-x: auto; padding-top: 6px; min-height: 92px; }
+  .pg-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 34px; }
+  .pg-col span { width: 22px; border-radius: 5px 5px 0 0; }
+  .pg-col small { font-size: 11px; color: var(--gris-txt); }
+  .pg-pers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pg-per-t { font-size: 13px; font-weight: 600; }
+  @media (max-width: 600px) { .pg-inds { grid-template-columns: repeat(2, 1fr); } .pg-pers { grid-template-columns: 1fr; } }
   .fj-bloc { border: 1px solid var(--gris-bord); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; min-width: 0; }
   .fj-bloc h4 { font-size: 14px; color: var(--bleu); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
   .fj-courbe { width: 100%; height: 70px; display: block; margin-bottom: 6px; }
@@ -1474,6 +1507,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         </div>
         <div class="nav-item" onclick="showSection('cursus')">
           <i class="ti ti-list-check"></i><span>Suivi du cursus</span>
+        </div>
+        <div class="nav-item" onclick="showSection('progression')">
+          <i class="ti ti-chart-line"></i><span>Progression des JSP</span>
         </div>
         <div class="nav-item" onclick="showSection('fiche-rh')">
           <i class="ti ti-id-badge-2"></i><span>Fiches RH</span>
@@ -2727,6 +2763,7 @@ const MODULES_ACCES = [
   { key:'livret', label:'Livret JSP officiel', icon:'ti-book-2', section:'livret', groupe:'Suivi JSP' },
   { key:'passages-grade', label:'Passages de grade', icon:'ti-award', section:'passages-grade', groupe:'Suivi JSP' },
   { key:'cursus', label:'Suivi du cursus', icon:'ti-list-check', section:'cursus', groupe:'Suivi JSP' },
+  { key:'progression', label:'Progression des JSP', icon:'ti-chart-line', section:'progression', groupe:'Suivi JSP' },
   { key:'fiche-rh', label:'Fiches RH et documents', icon:'ti-id-badge-2', section:'fiche-rh', groupe:'Suivi JSP' },
   { key:'signalements', label:'Signalements', icon:'ti-flag', section:'signalements', groupe:'Animation' },
   { key:'animation', label:"Guide d'animation", icon:'ti-presentation', section:'animation', groupe:'Animation' },
@@ -4276,6 +4313,8 @@ function crImportEnregistrer() {
 
 function showSection(sec) {
   const changement = currentSection !== sec;
+  if (changement && sec === 'progression') window._progJsp = window._progVoulu || null; // depuis le menu : la liste
+  window._progVoulu = null;
   currentSection = sec;
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   const all = document.querySelectorAll('.nav-item');
@@ -4332,6 +4371,7 @@ function showSection(sec) {
     case 'reunions': c.innerHTML = renderReunions(); break;
     case 'passages-grade': c.innerHTML = renderPassagesGrade(); break;
     case 'cursus': c.innerHTML = renderCursus(); break;
+    case 'progression': c.innerHTML = renderProgression(); break;
     case 'fiche-rh': c.innerHTML = renderFicheRH(); break;
   }
   brevetAccueilSpecial(sec, c);
@@ -4476,7 +4516,7 @@ function ficheJSP(id) {
     ${blocDocumentsFiche(j)}
     ${blocEtapesFiche(j)}
     ${contacts ? `<div class="fj-bloc"><h4><i class="ti ti-address-book" aria-hidden="true"></i> Contacts</h4><div class="fj-contacts">${contacts}</div></div>` : ''}
-    <div class="modal-btns fj-actions"><button class="btn-cancel" onclick="closeModal();modalFeliciter(${j.id})"><i class="ti ti-confetti" aria-hidden="true"></i> Féliciter</button><button class="btn-cancel" onclick="retrospectiveJSP(${j.id})"><i class="ti ti-sparkles" aria-hidden="true"></i> Rétrospective</button><button class="btn-cancel" onclick="modalAttestation(${j.id})"><i class="ti ti-certificate" aria-hidden="true"></i> Attestation</button>${peutFicheRH() ? `<button class="btn-cancel" onclick="closeModal();ouvrirFicheRH(${j.id})"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Fiche RH</button>` : ''}<span style="flex:1"></span><button class="btn-cancel" onclick="closeModal()">Fermer</button><button class="btn-save" onclick="closeModal();modalEditJSP(${j.id})"><i class="ti ti-pencil" aria-hidden="true"></i> Modifier la fiche</button></div>
+    <div class="modal-btns fj-actions"><button class="btn-cancel" onclick="closeModal();modalFeliciter(${j.id})"><i class="ti ti-confetti" aria-hidden="true"></i> Féliciter</button><button class="btn-cancel" onclick="retrospectiveJSP(${j.id})"><i class="ti ti-sparkles" aria-hidden="true"></i> Rétrospective</button><button class="btn-cancel" onclick="modalAttestation(${j.id})"><i class="ti ti-certificate" aria-hidden="true"></i> Attestation</button>${peutFicheRH() ? `<button class="btn-cancel" onclick="closeModal();ouvrirFicheRH(${j.id})"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Fiche RH</button>` : ''}${peutProgression() ? `<button class="btn-cancel" onclick="progOuvrir(${j.id})"><i class="ti ti-chart-line" aria-hidden="true"></i> Progression</button>` : ''}<span style="flex:1"></span><button class="btn-cancel" onclick="closeModal()">Fermer</button><button class="btn-save" onclick="closeModal();modalEditJSP(${j.id})"><i class="ti ti-pencil" aria-hidden="true"></i> Modifier la fiche</button></div>
   </div>`);
 }
 // ══════════════════════════════════════════
@@ -5409,7 +5449,7 @@ function etapeBasculer(jspId, itemId) {
 function etapesRafraichir() {
   const bg = document.getElementById('modalBg'), fiche = document.querySelector('#modalContent .fiche-jsp');
   if (bg && !bg.classList.contains('hidden') && fiche && window._ficheOuverte) { ficheJSP(window._ficheOuverte); return; }
-  if (['cursus', 'dashboard', 'passages-grade', 'fiche-rh'].includes(currentSection)) showSection(currentSection);
+  if (['cursus', 'dashboard', 'passages-grade', 'fiche-rh', 'progression'].includes(currentSection)) showSection(currentSection);
 }
 // Date de la soirée coquillage de l'année : celle du planning, sinon celle saisie dans Passages de grade, sinon rien
 function dateCoquillage() {
@@ -5546,6 +5586,130 @@ function cursusEnregistrerItems() {
   getCursus().items = window._cursusBrouillon.filter(it => (it.label || '').trim()).map(it => ({ ...it, label: it.label.trim() }));
   saveData(); closeModal(); showSection('cursus'); showToast('Points à suivre enregistrés');
 }
+// ══════════════════════════════════════════
+//  PROGRESSION PAR JSP (préparer les passages de grade)
+//  Réunit, sans rien stocker de nouveau : les cours du programme suivis (planning + absences),
+//  les compétences validées dans le livret, les questionnaires culture, la course 2 000 m et l'ICP.
+//  Les notes ICP affichées sont celles déjà saisies (barème officiel inchangé).
+//  Accès : module « progression » dans Comptes spéciaux. Jamais visible des familles.
+// ══════════════════════════════════════════
+// Cours du programme de l'année pour le niveau du JSP : vu (présent), manqué (absent), à venir
+function progCours(j) {
+  const cy = cycleKey(j.promotion), tous = LIVRET_CONNAISSANCES[cy] || [], auj = dateISOLocale(new Date());
+  const map = getProgrammeAnnuelCycle(cy), r = { vus: [], manques: [], aVenir: [], total: 0 };
+  const absentLe = d => (DB.absences || []).some(a => a.jspId == j.id && dateAbsenceNormalisee(a.date) === d && a.statut !== 'retard' && a.statut !== 'excuse_retard');
+  Object.keys(map).sort().forEach(d => {
+    if (getSaisonFromDate(d) !== DB.saison) return;
+    map[d].forEach(it => {
+      const c = { date: d, item: it.item, idx: tous.indexOf(it) };
+      r.total++;
+      if (d > auj) r.aVenir.push(c); else if (absentLe(d)) r.manques.push(c); else r.vus.push(c);
+    });
+  });
+  const valides = (DB.livretConnaissances || []).filter(c => c.jspId == j.id && c.cycle === cy && c.date).length;
+  r.livret = { faits: Math.min(valides, tous.length), tot: tous.length };
+  return r;
+}
+// Questionnaires culture de la saison : moyenne /20 et cours à réviser
+function progQCM(j) {
+  const l = (DB.questionnaireReponses || []).filter(q => q.jspId == j.id && q.note != null && getSaisonFromDate(q.date) === DB.saison)
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const s20 = q => (+q.note) / (+q.sur || 10) * 20;
+  const notes = l.map(s20).filter(n => !isNaN(n));
+  const lac = typeof qcLacunesJSP === 'function' ? qcLacunesJSP(j.id) : [];
+  return { nb: notes.length, moy: notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : null, notes: l.map(q => ({ date: q.date, n: s20(q) })), lacunes: lac };
+}
+// Course 2 000 m : meilleur temps ramené sur 2 000 m, dernier temps, écart à l'objectif
+function progCourse(j) {
+  const h = crHistorique(j.id), obj = getCourse().objectif * 2;
+  if (!h.length) return { h, obj, best: null, last: null };
+  const t = x => x.allure * 2;
+  const best = h.reduce((m, x) => t(x) < t(m) ? x : m);
+  return { h, obj, best: t(best), last: t(h[h.length - 1]), bestDate: best.date };
+}
+// ICP de la saison : note globale /20 (moyenne des notes déjà saisies) par période
+function progICP(j) {
+  const icp = getICP(j.id, DB.saison), per = (icp && icp.periodes) || {};
+  const periodes = ICP_PERIODES.map(p => {
+    const pd = per[p.id] || {}, notes = ICP_EPREUVES.map(e => parseFloat(pd[e.id + '_note'])).filter(n => !isNaN(n));
+    return { ...p, note: notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : null, detail: ICP_EPREUVES.map(e => ({ e, brut: pd[e.id + '_brut'], note: parseFloat(pd[e.id + '_note']) })) };
+  });
+  const faites = periodes.filter(p => p.note != null);
+  return { periodes, derniere: faites.length ? faites[faites.length - 1] : null };
+}
+function progCouleur(niveau) { return niveau === 'vert' ? 'var(--vert)' : niveau === 'orange' ? 'var(--orange)' : niveau === 'rouge' ? 'var(--rouge)' : 'var(--gris-txt)'; }
+function progBilan(j) {
+  const c = progCours(j), q = progQCM(j), r = progCourse(j), i = progICP(j), et = etapesJSP(j);
+  const passes = c.vus.length + c.manques.length, tc = passes ? c.vus.length / passes : null;
+  const nv = (v, a, b) => v == null ? 'gris' : v >= a ? 'vert' : v >= b ? 'orange' : 'rouge';
+  const ind = {
+    cours: { val: tc == null ? '—' : Math.round(tc * 100) + ' %', sous: passes ? c.vus.length + ' / ' + passes + ' cours suivis' : 'pas encore de cours', niv: nv(tc, 0.8, 0.6), pct: tc },
+    qcm: { val: q.moy == null ? '—' : q.moy.toFixed(1).replace('.', ',') + '/20', sous: q.nb ? q.nb + ' questionnaire' + (q.nb > 1 ? 's' : '') : 'aucun questionnaire', niv: nv(q.moy, 14, 10), pct: q.moy == null ? null : q.moy / 20 },
+    course: { val: r.best == null ? '—' : crFormat(r.best), sous: r.best == null ? 'pas encore couru' : (r.best <= r.obj ? 'objectif atteint' : '+' + crFormat(r.best - r.obj) + ' sur l\'objectif'), niv: r.best == null ? 'gris' : r.best <= r.obj ? 'vert' : r.best <= r.obj + 60 ? 'orange' : 'rouge', pct: r.best == null ? null : Math.max(0, Math.min(1, r.obj / r.best)) },
+    icp: { val: i.derniere ? i.derniere.note.toFixed(1).replace('.', ',') + '/20' : '—', sous: i.derniere ? i.derniere.label : 'pas encore évalué', niv: nv(i.derniere ? i.derniere.note : null, 14, 10), pct: i.derniere ? i.derniere.note / 20 : null }
+  };
+  const alertes = [];
+  if (c.manques.length) alertes.push(c.manques.length + ' cours à rattraper');
+  if (q.lacunes.length) alertes.push(q.lacunes.length + ' cours à réviser (QCM)');
+  if (et.enRetard.length) alertes.push('étape en retard : ' + et.enRetard.map(etapeCourt).join(', '));
+  return { c, q, r, i, et, ind, alertes };
+}
+function progJauge(x, label, ico) {
+  const p = x.pct == null ? 0 : Math.round(x.pct * 100), col = progCouleur(x.niv);
+  return `<div class="pg-ind"><div class="pg-ind-t"><i class="ti ${ico}" aria-hidden="true"></i> ${label}</div>
+    <div class="pg-ind-v" style="color:${col}">${x.val}</div>
+    <div class="pg-barre"><span style="width:${p}%;background:${col}"></span></div>
+    <div class="pg-ind-s">${escTexte(x.sous)}</div></div>`;
+}
+function renderProgression() {
+  const e = escTexte, filtre = window._progFiltre || 'tous';
+  if (window._progJsp && (DB.jsps || []).some(j => j.id == window._progJsp)) return renderProgressionJSP(window._progJsp);
+  const jsps = (DB.jsps || []).filter(j => filtre === 'tous' || j.promotion === filtre)
+    .sort((a, b) => gradeNum(a.promotion) - gradeNum(b.promotion) || (a.nom || '').localeCompare(b.nom || ''));
+  const carte = j => {
+    const b = progBilan(j), av = j.photo ? `<img src="${j.photo}" alt="" class="pg-av">` : `<span class="pg-av pg-init">${e((j.prenom || '?')[0] + (j.nom || '?')[0])}</span>`;
+    return `<button type="button" class="pg-carte ${promoClasse(j.promotion)}" onclick="window._progJsp=${j.id};showSection('progression');window.scrollTo(0,0)">
+      <div class="pg-tete">${av}<div style="min-width:0"><b>${e(j.prenom)} ${e(j.nom)}</b><div>${promoBadge(j.promotion)}</div></div></div>
+      <div class="pg-inds">${progJauge(b.ind.cours, 'Cours', 'ti-book')}${progJauge(b.ind.qcm, 'QCM', 'ti-clipboard-text')}${progJauge(b.ind.course, '2 000 m', 'ti-stopwatch')}${progJauge(b.ind.icp, 'ICP', 'ti-run')}</div>
+      ${b.alertes.length ? `<div class="pg-alerte"><i class="ti ti-alert-triangle" aria-hidden="true"></i> ${e(b.alertes.join(' · '))}</div>` : '<div class="pg-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> Rien à rattraper</div>'}
+    </button>`;
+  };
+  return `<div class="section-header"><h2><i class="ti ti-chart-line"></i> Progression des JSP</h2></div>
+  <p class="an-small an-muted" style="margin:-4px 0 12px">Pour préparer les passages de grade : cours suivis, questionnaires culture, course 2 000 m et ICP de la saison ${e(DB.saison || '')}. Vert = bien, orange = à surveiller, rouge = à accompagner. Touchez un JSP pour le détail. Rien de cette page n'est visible des familles.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    ${['tous', 'JSP 1', 'JSP 2', 'JSP 3', 'JSP 4'].map(f => `<button class="an-btn" style="min-height:40px;${f === filtre ? 'background:var(--bleu);color:#fff' : ''}" onclick="window._progFiltre='${f}';showSection('progression')">${f === 'tous' ? 'Tous' : f}</button>`).join('')}</div>
+  ${jsps.length ? `<div class="pg-grille">${jsps.map(carte).join('')}</div>` : '<div class="card"><p class="an-muted">Aucun JSP.</p></div>'}`;
+}
+function renderProgressionJSP(id) {
+  const j = DB.jsps.find(x => x.id == id), e = escTexte, b = progBilan(j);
+  const retour = `<button class="an-btn" style="min-height:40px" onclick="window._progJsp=null;showSection('progression')"><i class="ti ti-arrow-left"></i> Tous les JSP</button>`;
+  const ligneCours = (c, etat) => `<div class="pg-ligne"><span class="pg-pt" style="background:${etat === 'vu' ? 'var(--vert)' : etat === 'manque' ? 'var(--rouge)' : 'var(--gris-bord)'}"></span><span style="flex:1">${e(c.item)}</span><small class="an-muted">${fmtDate(c.date)}${etat === 'manque' ? ' · absent' : ''}</small></div>`;
+  const cours = b.c.manques.map(c => ligneCours(c, 'manque')).join('') + b.c.vus.slice().reverse().map(c => ligneCours(c, 'vu')).join('');
+  const aVenir = b.c.aVenir.slice(0, 5).map(c => ligneCours(c, 'avenir')).join('');
+  const qBarres = b.q.notes.map(n => { const h = Math.max(4, Math.round(n.n / 20 * 70)), col = n.n >= 14 ? 'var(--vert)' : n.n >= 10 ? 'var(--orange)' : 'var(--rouge)'; return `<div class="pg-col" title="${fmtDate(n.date)} : ${n.n.toFixed(1).replace('.', ',')}/20"><span style="height:${h}px;background:${col}"></span><small>${n.n.toFixed(0)}</small></div>`; }).join('');
+  const lac = b.q.lacunes.filter(o => o.ref !== '?').slice(0, 5).map(o => `<div class="pg-ligne"><span class="pg-pt" style="background:var(--orange)"></span><span style="flex:1">${e(qcInfoCours(o.ref).titre)}</span><small class="an-muted">${o.fautes.length} erreur${o.fautes.length > 1 ? 's' : ''}</small></div>`).join('');
+  const maxT = Math.max(b.r.obj, ...b.r.h.map(x => x.allure * 2));
+  const cBarres = b.r.h.map(x => { const t = x.allure * 2, h = Math.max(6, Math.round(t / maxT * 70)), col = t <= b.r.obj ? 'var(--vert)' : t <= b.r.obj + 60 ? 'var(--orange)' : 'var(--rouge)'; return `<div class="pg-col" title="${fmtDate(x.date)} : ${crFormat(t)} sur 2 000 m (${x.distance} m courus)"><span style="height:${h}px;background:${col}"></span><small>${crFormat(t)}</small></div>`; }).join('');
+  const icp = b.i.periodes.map(p => `<div class="pg-per"><div class="pg-per-t">${p.icon} ${e(p.label)}</div><div class="pg-ind-v" style="color:${p.note == null ? 'var(--gris-txt)' : progCouleur(p.note >= 14 ? 'vert' : p.note >= 10 ? 'orange' : 'rouge')}">${p.note == null ? '—' : p.note.toFixed(1).replace('.', ',') + '/20'}</div>
+    ${p.note == null ? '' : p.detail.filter(d => d.brut != null && d.brut !== '' || !isNaN(d.note)).map(d => `<div class="pg-ind-s">${d.e.icon} ${e(d.e.label)} : ${e(d.brut == null ? '' : String(d.brut))}${isNaN(d.note) ? '' : ' → ' + String(d.note).replace('.', ',')}</div>`).join('')}</div>`).join('');
+  const its = getCursus().items.filter(it => it.etape && gradeNum(j.promotion) >= gradeNum(it.etape));
+  const bloc = (ico, titre, corps, lien) => `<div class="card pg-bloc"><div class="pg-bloc-t"><h3><i class="ti ${ico}" aria-hidden="true"></i> ${titre}</h3>${lien || ''}</div>${corps}</div>`;
+  const lien = (sec, txt) => `<button class="an-btn" style="min-height:36px" onclick="window._progJsp=null;showSection('${sec}')">${txt} <i class="ti ti-chevron-right"></i></button>`;
+  return `<div class="section-header" style="flex-wrap:wrap;gap:8px">${retour}<h2 style="margin:0"><i class="ti ti-chart-line"></i> ${e(j.prenom)} ${e(j.nom)} ${promoBadge(j.promotion)}</h2>
+    <button class="an-btn" style="min-height:40px" onclick="ficheJSP(${j.id})"><i class="ti ti-user"></i> Fiche</button></div>
+  <div class="pg-inds pg-inds-grand card">${progJauge(b.ind.cours, 'Cours suivis', 'ti-book')}${progJauge(b.ind.qcm, 'Questionnaires', 'ti-clipboard-text')}${progJauge(b.ind.course, '2 000 m (meilleur)', 'ti-stopwatch')}${progJauge(b.ind.icp, 'ICP (dernier)', 'ti-run')}</div>
+  ${b.alertes.length ? `<div class="pg-alerte" style="margin:0 0 12px;font-size:15px"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Avant le passage de grade : ${e(b.alertes.join(' · '))}</div>` : ''}
+  <div class="pg-detail">
+    ${bloc('ti-book', 'Cours du programme', `<p class="an-small an-muted" style="margin:0 0 6px">${b.c.vus.length} suivi${b.c.vus.length > 1 ? 's' : ''} · <span style="color:var(--rouge)">${b.c.manques.length} manqué${b.c.manques.length > 1 ? 's' : ''}</span> · ${b.c.aVenir.length} à venir · livret : ${b.c.livret.faits}/${b.c.livret.tot} compétences validées</p>
+      <div class="pg-liste">${cours || '<p class="an-muted">Pas encore de cours passé cette saison.</p>'}</div>${aVenir ? `<p class="an-small an-muted" style="margin:10px 0 4px">Prochains cours</p>${aVenir}` : ''}`, lien('livret', 'Livret'))}
+    ${bloc('ti-clipboard-text', 'Questionnaires culture', `${qBarres ? `<div class="pg-cols">${qBarres}</div>` : '<p class="an-muted">Aucun questionnaire cette saison.</p>'}${lac ? `<p class="an-small an-muted" style="margin:10px 0 4px">Cours à réviser</p>${lac}` : b.q.nb ? '<p class="pg-ok" style="margin-top:8px"><i class="ti ti-circle-check"></i> Aucune erreur à revoir</p>' : ''}`, lien('questionnaires', 'Questionnaires'))}
+    ${bloc('ti-stopwatch', 'Course 2 000 m', `${cBarres ? `<div class="pg-cols">${cBarres}</div><p class="an-small an-muted" style="margin:6px 0 0">Temps ramenés sur 2 000 m · objectif ${crFormat(b.r.obj)}${b.r.last != null ? ' · dernier ' + crFormat(b.r.last) : ''}</p>` : '<p class="an-muted">Pas encore de temps enregistré.</p>'}`, lien('course', 'Course'))}
+    ${bloc('ti-run', 'ICP', `<div class="pg-pers">${icp}</div>`, lien('icp', 'ICP'))}
+    ${its.length ? bloc('ti-list-check', 'Étapes de formation', `<div>${its.map(it => etapeChip(j, it)).join('')}</div>`, lien('cursus', 'Cursus')) : ''}
+  </div>`;
+}
+function progOuvrir(id) { window._progVoulu = id; window._progJsp = id; closeModal(); showSection('progression'); window.scrollTo(0, 0); }
+function peutProgression() { return !!currentUser && (currentUser.role === 'admin' || !!(currentUser.acces && currentUser.acces.progression)); }
 // ══════════════════════════════════════════
 //  FICHES RH ET DOCUMENTS (une fiche par JSP)
 //  Identité, parcours, étapes de formation, dossier de la saison et pièces jointes.
