@@ -2373,14 +2373,12 @@ let currentSection = '';
 // ══════════════════════════════════════════
 //  SYNC DEPUIS L'APPLI D'APPEL
 // ══════════════════════════════════════════
-const APPEL_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzj-b3hQl0y9FK4VB1ckZagfYenJwfMVAq0-i6tS3ThIvU64UFxltqHknYhFDsBj7pqng/exec';
-
-// Mapping ID appel → ID carnet JSP
-const APPEL_TO_CARNET = {101: 4, 102: 4, 103: 5, 104: 3, 105: 7, 106: 6, 107: 2, 108: 1, 201: 9, 202: 10, 203: 8, 204: 11, 205: null, 301: 15, 302: 12, 303: 14, 304: 13, 401: 19, 402: null, 403: 18, 404: 16, 405: 17};
-
 // Relit les séances de l'appli d'appel (jsp-cruzy) directement dans Supabase
 // (table jsp_cruzy_data) et crée les absences manquantes dans le Carnet.
-// Correspondance des JSP par prénom + nom, comme le fait l'appli d'appel.
+// Correspondance des JSP : fiche reliée dans l'appli d'appel (cid), sinon prénom + nom.
+// L'appli d'appel envoie déjà elle-même les absences après chaque appel : ce passage
+// rattrape ce qui n'est pas arrivé (tablette coupée du réseau, etc.). Il se fait tout seul
+// à la connexion et au retour sur l'appli (syncAppelAuto), le bouton reste en secours.
 function _normNomAppel(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
 function _majBoutonsSync(texte, desactive) {
   document.querySelectorAll('.btn-sync-appel').forEach(b => { b.innerHTML = texte; b.disabled = !!desactive; });
@@ -2413,9 +2411,13 @@ function enregistrerAssociationsAppel() {
 }
 const TEXTE_BTN_SYNC = '<i class="ti ti-refresh"></i> Synchroniser avec l\'appli d\'appel';
 
-async function syncAbsencesFromAppel() {
-  if (!supabaseClient) { alert('Pas de connexion au cloud : synchronisation impossible.'); return; }
-  _majBoutonsSync('⏳ Synchronisation…', true);
+let syncAppelEnCours = false;
+async function syncAbsencesFromAppel(silencieux) {
+  silencieux = silencieux === true;
+  if (!supabaseClient || !identifiants) { if (!silencieux) alert('Pas de connexion au cloud : synchronisation impossible.'); return; }
+  if (syncAppelEnCours) return;
+  syncAppelEnCours = true;
+  if (!silencieux) _majBoutonsSync('⏳ Synchronisation…', true);
   try {
     // 1. Absences les plus récentes du Carnet (celles déjà envoyées par l'appli d'appel)
     try { await rafraichirDemandesAbsence(); } catch (e) {}
@@ -2434,6 +2436,7 @@ async function syncAbsencesFromAppel() {
     // Retrouve le JSP du Carnet : association mémorisée, puis prénom+nom, puis nom+prénom (inversés dans l'appli d'appel)
     const corresp = DB.correspondancesAppel || {};
     const trouverJSP = ja => {
+      if (ja.cid != null) { const lie = DB.jsps.find(j => String(j.id) === String(ja.cid)); if (lie) return lie; }
       const cle = _normNomAppel(ja.p) + '_' + _normNomAppel(ja.n);
       if (corresp[cle] != null) return DB.jsps.find(j => j.id == corresp[cle]) || null;
       return indexCJ[cle] || indexCJ[_normNomAppel(ja.n) + '_' + _normNomAppel(ja.p)] || null;
@@ -2447,7 +2450,7 @@ async function syncAbsencesFromAppel() {
         const statut = seq.st[idAppel];
         if (!mapStatut[statut]) return; // P = présent
         const ja = appelJsps.find(j => String(j.id) === String(idAppel));
-        if (!ja) return;
+        if (!ja || ja.archive) return;
         const cleAppel = _normNomAppel(ja.p) + '_' + _normNomAppel(ja.n);
         if (corresp[cleAppel] === 'ignorer') return;
         const jCJ = trouverJSP(ja);
@@ -2459,7 +2462,7 @@ async function syncAbsencesFromAppel() {
     });
 
     // 3. Absences supprimées à la main : on demande avant de les remettre
-    if (supprimees.length && confirm(supprimees.length + ' absence' + (supprimees.length > 1 ? 's' : '') + " de l'appli d'appel " + (supprimees.length > 1 ? 'avaient été supprimées' : 'avait été supprimée') + ' à la main dans le Carnet.\n\nLes réimporter aussi ?')) {
+    if (supprimees.length && !silencieux && confirm(supprimees.length + ' absence' + (supprimees.length > 1 ? 's' : '') + " de l'appli d'appel " + (supprimees.length > 1 ? 'avaient été supprimées' : 'avait été supprimée') + ' à la main dans le Carnet.\n\nLes réimporter aussi ?')) {
       const cles = supprimees.map(x => x.jspId + '|' + x.date);
       DB.suppressionsSync.absences = (DB.suppressionsSync.absences || []).filter(k => !cles.includes(k));
       aCreer.push(...supprimees);
@@ -2484,6 +2487,14 @@ async function syncAbsencesFromAppel() {
     });
 
     if (aCreer.length) saveData();
+    if (silencieux) {
+      // Rien à signaler si tout était déjà arrivé ; sinon un simple message, sans fenêtre
+      if (aCreer.length) {
+        showToast('🔄 ' + aCreer.length + ' absence' + (aCreer.length > 1 ? 's reprises' : ' reprise') + " de l'appli d'appel");
+        rafraichirEcranSiLibre();
+      }
+      return;
+    }
     const lignes = [
       aCreer.length ? aCreer.length + ' absence' + (aCreer.length > 1 ? 's ajoutées' : ' ajoutée') : 'Aucune nouvelle absence',
       deja ? deja + ' déjà dans le Carnet' : '',
@@ -2495,10 +2506,26 @@ async function syncAbsencesFromAppel() {
     showSection(currentSection);
     if (nonTrouves.size) modalAssocierJSPAppel(nonTrouves);
   } catch (e) {
+    if (silencieux) return; // hors ligne : on réessaiera au prochain retour sur l'appli
     _majBoutonsSync('❌ Connexion impossible', false);
     setTimeout(() => _majBoutonsSync(TEXTE_BTN_SYNC, false), 3000);
+  } finally {
+    syncAppelEnCours = false;
   }
 }
+
+// Synchro automatique avec l'appli d'appel : à la connexion, au retour sur l'appli
+// et quand le réseau revient (au plus une fois toutes les 5 minutes).
+// Seulement pour les comptes qui voient les absences.
+let dernierSyncAppelAuto = 0;
+function syncAppelAuto(forcer) {
+  if (!currentUser || !identifiants || !peutVoirAbsences()) return;
+  if (!forcer && Date.now() - dernierSyncAppelAuto < 5 * 60 * 1000) return;
+  dernierSyncAppelAuto = Date.now();
+  syncAbsencesFromAppel(true).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAppelAuto(); });
+window.addEventListener('online', () => syncAppelAuto(true));
 
 // ══════════════════════════════════════════
 //  AUTH
@@ -2614,6 +2641,7 @@ async function doLogin() {
   if (DB.connexionsLog.length > 500) DB.connexionsLog = DB.connexionsLog.slice(-500);
   migrerComptesSpeciaux();
   saveData();
+  setTimeout(() => syncAppelAuto(true), 2500); // absences de l'appli d'appel reprises sans bouton
   document.getElementById('loginWrap').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   document.getElementById('headerUserName').textContent = user.nom;
