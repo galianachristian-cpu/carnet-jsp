@@ -1680,10 +1680,15 @@ function mdpAChangerEnCours() {
 }
 async function cloudLire(champs) {
   if (!supabaseClient || !identifiants) throw new Error('hors-ligne');
+  if (hlArret) throw new Error('identifiants'); // mot de passe déjà refusé : on n'insiste pas (blocage du compte)
   const { data, error } = await supabaseClient.rpc('carnet_lire',
     { p_login: identifiants.login, p_pass: identifiants.pass, p_champs: champs || null });
   if (error) throw error;
-  if (!data || !data.ok) { if (data && data.erreur === 'mdp_a_changer' && currentUser) mdpAChangerEnCours(); throw new Error((data && data.erreur) || 'lecture'); }
+  if (!data || !data.ok) {
+    if (data && data.erreur === 'mdp_a_changer' && currentUser) mdpAChangerEnCours();
+    if (data && (data.erreur === 'identifiants' || data.erreur === 'bloque') && currentUser && modeHorsLigne) hlMotDePasseRefuse();
+    throw new Error((data && data.erreur) || 'lecture');
+  }
   return data; // { data, updated_at, compte }
 }
 async function cloudEcrire(contenu, siTs) {
@@ -1698,9 +1703,13 @@ async function cloudEcrire(contenu, siTs) {
   return data; // { ecrit, updated_at }
 }
 // Copie locale (hors ligne) : jamais de mots de passe sur l'appareil.
+function sansMotsDePasse(d) {
+  return Object.assign({}, d, { users: ((d && d.users) || []).map(u => { const c = Object.assign({}, u); delete c.pass; return c; }) });
+}
 function cacheLocal() {
-  const copie = Object.assign({}, DB, { users: (DB.users || []).map(u => { const c = Object.assign({}, u); delete c.pass; return c; }) });
-  localStorage.setItem('carnet_jsp_v5', JSON.stringify(copie));
+  localStorage.setItem('carnet_jsp_v5', JSON.stringify(sansMotsDePasse(DB)));
+  // à qui appartient cette copie : hors ligne, seul ce compte peut la rouvrir
+  if (identifiants) { try { localStorage.setItem('carnet_copie_de', identifiants.login); } catch (e) {} }
 }
 
 let saveEnCours = false;
@@ -1732,7 +1741,7 @@ function estObjetSimple(v) { return v !== null && typeof v === 'object' && !Arra
 // Fusion à trois voies : base = dernière version connue, local = cet appareil,
 // cloud = version actuelle en ligne. Descend dans les objets (ex. une fiche,
 // un niveau de questions) pour fusionner finement.
-function fusion3(base, local, cloud, profondeur) {
+function fusion3(base, local, cloud, profondeur, cle) {
   const cb = canonJSON(base), cl = canonJSON(local), cc = canonJSON(cloud);
   if (cl === cb) return cloud;               // pas modifié ici : version en ligne
   if (cc === cb || cc === cl) return local;  // pas modifié ailleurs : version d'ici
@@ -1741,12 +1750,72 @@ function fusion3(base, local, cloud, profondeur) {
   if (profondeur > 0 && estObjetSimple(base) && estObjetSimple(local) && estObjetSimple(cloud)) {
     const out = {};
     new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(cloud)]).forEach(k => {
-      const v = fusion3(base[k], local[k], cloud[k], profondeur - 1);
+      const v = fusion3(base[k], local[k], cloud[k], profondeur - 1, k);
       if (v !== undefined) out[k] = v;
     });
     return out;
   }
+  // Listes de fiches numérotées (absences, notes, résultats…) modifiées des deux côtés,
+  // par exemple pendant une séance sans réseau : on fusionne fiche par fiche
+  if (profondeur > 0 && listeAvecIds(local) && listeAvecIds(cloud) && (base === undefined || listeAvecIds(base))) {
+    return fusionListes(base || [], local, cloud, profondeur, cle);
+  }
   return local; // modifié des deux côtés au même endroit : la modification faite ici l'emporte
+}
+
+function listeAvecIds(a) {
+  if (!Array.isArray(a)) return false;
+  const vus = new Set();
+  for (const x of a) {
+    if (!estObjetSimple(x) || x.id == null) return false;
+    const k = String(x.id);
+    if (vus.has(k)) return false;
+    vus.add(k);
+  }
+  return true;
+}
+// Fiche ajoutée, modifiée ou supprimée d'un seul côté : ce changement est gardé.
+// Même fiche modifiée des deux côtés : fusion de ses champs (sinon la modification faite ici l'emporte).
+// Deux fiches différentes créées avec le même numéro (une ici, une ailleurs) : on garde les deux,
+// celle d'ici reçoit un nouveau numéro (sauf fiches JSP et comptes, souvent référencés ailleurs).
+function fusionListes(base, local, cloud, profondeur, cle) {
+  const index = a => new Map(a.map(x => [String(x.id), x]));
+  const B = index(base), L = index(local), C = index(cloud);
+  const ordre = cloud.map(x => String(x.id));
+  local.forEach(x => { const k = String(x.id); if (!C.has(k)) ordre.push(k); });
+  // Fiche du cloud déjà recopiée ici sous un autre numéro (ex. absence reprise de l'appli d'appel) : pas de doublon
+  const sansId = x => { const c = Object.assign({}, x); delete c.id; return canonJSON(c); };
+  const nouveauxCloud = new Set(cloud.filter(x => !B.has(String(x.id))).map(sansId));
+  const out = [], aRenumeroter = [];
+  ordre.forEach(k => {
+    const b = B.get(k), l = L.get(k), c = C.get(k);
+    if (b === undefined && l !== undefined && (c === undefined || canonJSON(l) !== canonJSON(c)) && nouveauxCloud.has(sansId(l))) {
+      if (c !== undefined) out.push(c);
+      return;
+    }
+    if (b === undefined && l !== undefined && c !== undefined && canonJSON(l) !== canonJSON(c) && cle !== 'jsps' && cle !== 'users') {
+      out.push(c); aRenumeroter.push(l); return;
+    }
+    const v = fusion3(b, l, c, profondeur - 1);
+    if (v !== undefined) out.push(v);
+  });
+  aRenumeroter.forEach(l => {
+    const copie = Object.assign({}, l);
+    if (typeof l.id === 'number') copie.id = Math.max(0, ...out.map(x => Number(x.id)).filter(n => !isNaN(n))) + 1;
+    else copie.id = String(l.id) + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    out.push(copie);
+  });
+  // Absences et retards : une seule fiche par JSP et par jour (celle d'ici l'emporte)
+  if (cle === 'absences' || cle === 'retards') {
+    const ici = new Set(local.map(x => String(x.id))), parCle = new Map();
+    out.forEach(x => {
+      const k = x.jspId + '|' + dateAbsenceNormalisee(x.date), deja = parCle.get(k);
+      if (!deja || (!ici.has(String(deja.id)) && ici.has(String(x.id)))) parCle.set(k, x);
+    });
+    const gardes = new Set(parCle.values());
+    return out.filter(x => gardes.has(x));
+  }
+  return out;
 }
 
 function appliquerDansDB(nouveau) {
@@ -1770,14 +1839,175 @@ function setSyncStatus(state, msg) {
   lbl.textContent = msg;
 }
 
+// ══════════════════════════════════════════
+//  HORS LIGNE — séances sans réseau
+// ══════════════════════════════════════════
+// Sans réseau, le carnet reste utilisable : appel, notes, saisies sont gardés sur l'appareil
+// et envoyés dès que le réseau revient (fusion avec ce qui a été fait ailleurs, sans perte ni doublon).
+// - Saisies pas encore envoyées : gardées dans la base de l'appareil (IndexedDB « carnet-jsp-hors-ligne »),
+//   avec la dernière version du cloud connue (pour la fusion à trois voies, voir fusion3).
+//   Marque rapide dans localStorage « carnet_attente » = { login, depuis }.
+// - Connexion sans réseau : seulement pour le dernier compte connecté en ligne sur cet appareil.
+//   Le mot de passe n'est jamais gardé : seulement une empreinte (PBKDF2), pour le vérifier hors ligne.
+let modeHorsLigne = false;  // connecté sans que le serveur ait pu vérifier le mot de passe
+let hlArret = false;        // le serveur a refusé le mot de passe : plus d'envoi automatique
+const HL_MARQUE = 'carnet_attente', HL_ACCES = 'carnet_acces_hors_ligne';
+
+function hlBase() {
+  return new Promise((ok, ko) => {
+    if (!window.indexedDB) return ko(new Error('idb'));
+    const r = indexedDB.open('carnet-jsp-hors-ligne', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('etat');
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ko(r.error);
+  });
+}
+async function hlIDB(mode, cle, val) {
+  const db = await hlBase();
+  try {
+    return await new Promise((ok, ko) => {
+      const t = db.transaction('etat', mode === 'lire' ? 'readonly' : 'readwrite'), st = t.objectStore('etat');
+      const r = mode === 'lire' ? st.get(cle) : mode === 'effacer' ? st.delete(cle) : st.put(val, cle);
+      t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => ko(t.error);
+    });
+  } finally { db.close(); }
+}
+function hlMarque() { try { return JSON.parse(localStorage.getItem(HL_MARQUE) || 'null'); } catch (e) { return null; } }
+
+// Saisies pas encore envoyées : on les garde (avec la version du cloud sur laquelle elles reposent)
+let hlEcritureEnCours = Promise.resolve();
+function hlMemoriserAttente() {
+  if (!identifiants) return Promise.resolve();
+  const login = identifiants.login, marque = hlMarque();
+  const depuis = (marque && marque.login === login && marque.depuis) || new Date().toISOString();
+  const rec = {
+    login, depuis, maj: new Date().toISOString(),
+    base: cloudBase ? { ts: cloudBase.ts, json: JSON.stringify(sansMotsDePasse(JSON.parse(cloudBase.json))) } : null,
+    local: JSON.stringify(sansMotsDePasse(DB))
+  };
+  hlEcritureEnCours = hlEcritureEnCours.then(() => hlIDB('ecrire', 'attente', rec)).then(() => {
+    localStorage.setItem(HL_MARQUE, JSON.stringify({ login, depuis }));
+    hlBandeau();
+  }).catch(() => { /* IndexedDB indisponible : il reste la copie locale */ });
+  return hlEcritureEnCours;
+}
+// Envoi réussi : plus rien en attente pour ce compte
+async function hlEnvoye() {
+  if (modeHorsLigne) { modeHorsLigne = false; hlNoterAcces(identifiants.login, identifiants.pass); }
+  const marque = hlMarque();
+  if (marque && identifiants && marque.login === identifiants.login) {
+    await hlEcritureEnCours;
+    try { await hlIDB('effacer', 'attente'); } catch (e) {}
+    localStorage.removeItem(HL_MARQUE);
+    if (typeof showNotifToast === 'function') showNotifToast('✅ Réseau revenu : les saisies faites sans réseau sont envoyées.');
+  }
+  hlBandeau();
+}
+async function hlLireAttente(login) {
+  const marque = hlMarque();
+  if (!marque || marque.login !== login) return null;
+  try {
+    const rec = await hlIDB('lire', 'attente');
+    return rec && rec.login === login && rec.local ? rec : null;
+  } catch (e) { return null; }
+}
+// Reprend les saisies gardées : fusion avec la version actuelle du cloud (ou reprise telle quelle hors ligne)
+function hlReprendre(rec, cloud) {
+  const local = JSON.parse(rec.local);
+  if (!cloud) return local;
+  const base = rec.base ? JSON.parse(rec.base.json) : local;
+  const out = fusion3(base, local, cloud, 3);
+  normaliserAbsences(out);
+  return out;
+}
+
+// Empreinte du mot de passe, pour vérifier une connexion sans réseau (le mot de passe lui-même n'est pas gardé)
+async function hlEmpreinte(login, pass, sel) {
+  const enc = new TextEncoder();
+  const cle = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(sel + '|' + login), iterations: 150000 }, cle, 256);
+  return btoa(String.fromCharCode.apply(null, new Uint8Array(bits)));
+}
+async function hlNoterAcces(login, pass) {
+  try {
+    if (!window.crypto || !crypto.subtle) return;
+    const sel = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(HL_ACCES, JSON.stringify({ login, sel, empreinte: await hlEmpreinte(login, pass, sel) }));
+  } catch (e) { /* pas de connexion hors ligne sur ce navigateur */ }
+}
+async function hlVerifierAcces(login, pass) {
+  try {
+    const a = JSON.parse(localStorage.getItem(HL_ACCES) || 'null');
+    if (!a || a.login !== login || !window.crypto || !crypto.subtle) return false;
+    return (await hlEmpreinte(login, pass, a.sel)) === a.empreinte;
+  } catch (e) { return false; }
+}
+// Connexion sans réseau : renvoie un message d'erreur, ou null si c'est bon (DB prêt)
+async function hlConnexionSansReseau(login, pass) {
+  const a = (() => { try { return JSON.parse(localStorage.getItem(HL_ACCES) || 'null'); } catch (e) { return null; } })();
+  if (!a || a.login !== login) return 'Pas de réseau. Sans réseau, seul le dernier compte connecté sur cet appareil peut ouvrir le carnet.';
+  if (!(await hlVerifierAcces(login, pass))) return 'Pas de réseau, et ce mot de passe ne correspond pas à la dernière connexion sur cet appareil.';
+  const rec = await hlLireAttente(login);
+  if (rec) {
+    DB = hlReprendre(rec, null);
+    cloudBase = rec.base ? { ts: rec.base.ts, json: rec.base.json } : { ts: null, json: rec.local };
+  } else {
+    if (localStorage.getItem('carnet_copie_de') !== login) return 'Pas de réseau, et le carnet de ce compte n\'est pas encore sur cet appareil. Connectez-vous une fois avec du réseau.';
+    DB = loadData();
+    snapshotBase(DB, null); // au retour du réseau : seules les saisies faites depuis sont envoyées
+  }
+  if (!DB.jsps || !DB.jsps.length) return 'Pas de réseau, et le carnet n\'est pas encore sur cet appareil. Connectez-vous une fois avec du réseau.';
+  modeHorsLigne = true; hlArret = false;
+  return null;
+}
+
+function hlMotDePasseRefuse() {
+  hlArret = true;
+  setSyncStatus('err', 'Envoi en pause');
+  hlBandeau();
+}
+
+// Bandeau : ce qui attend d'être envoyé (visible dans l'appli et sur l'écran de connexion)
+function hlBandeau() {
+  const marque = hlMarque();
+  let b = document.getElementById('bandeauHorsLigne');
+  const dansAppli = !!currentUser;
+  let txt = '';
+  if (dansAppli && hlArret) txt = '⚠️ Le serveur refuse le mot de passe (il a peut-être changé). Vos saisies restent gardées sur cet appareil : déconnectez-vous puis reconnectez-vous avec le bon mot de passe pour les envoyer.';
+  else if (dansAppli && marque && identifiants && marque.login === identifiants.login) txt = '📴 Pas de réseau : vos saisies sont gardées sur cet appareil et partiront toutes seules dès le retour du réseau.';
+  else if (dansAppli && modeHorsLigne) txt = '📴 Carnet ouvert sans réseau : vos saisies sont gardées sur cet appareil et partiront dès le retour du réseau.';
+  else if (!dansAppli && marque) txt = '⏳ Des saisies faites sans réseau sont gardées sur cet appareil. Connectez-vous avec le compte « ' + marque.login + ' » quand le réseau est là pour les envoyer.';
+  if (!txt) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'bandeauHorsLigne'; b.setAttribute('role', 'status');
+    b.style.cssText = 'position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:900;max-width:min(560px,calc(100% - 24px));background:#1e293b;color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.25)';
+    document.body.appendChild(b);
+  }
+  b.textContent = txt;
+}
+
+// Retour du réseau : on envoie sans attendre (et on réessaie régulièrement : l'événement « online » n'est pas fiable sur tablette)
+function hlRelancer() {
+  if (!identifiants || hlArret || saveEnCours || navigator.onLine === false) return;
+  const marque = hlMarque();
+  if (modeHorsLigne || (marque && marque.login === identifiants.login)) saveData();
+}
+window.addEventListener('online', () => setTimeout(hlRelancer, 1500));
+setInterval(hlRelancer, 30000);
+window.addEventListener('load', () => hlBandeau());
+
 async function saveData() {
   // 1. Local en premier — jamais bloquant, jamais perdu même hors ligne
-  cacheLocal();
-  localStorage.setItem('carnet_jsp_planning_'+DB.saison, JSON.stringify(DB.planning));
+  try {
+    cacheLocal();
+    localStorage.setItem('carnet_jsp_planning_'+DB.saison, JSON.stringify(DB.planning));
+  } catch (e) { /* appareil plein : la copie hors ligne (ci-dessous) prend le relais */ }
 
   // 2. Cloud Supabase — avec anti-rafale (si un save est déjà en cours, on attend qu'il finisse)
-  if (!supabaseClient) { setSyncStatus('err', 'Supabase non chargé — local utilisé'); return; }
   if (!identifiants) return; // pas connecté : rien à envoyer
+  if (!supabaseClient) { await hlMemoriserAttente(); setSyncStatus('err', 'Hors ligne · saisies gardées ici'); return; }
+  if (hlArret) { await hlMemoriserAttente(); return; } // mot de passe refusé : on n'insiste pas (risque de blocage du compte)
   if (saveEnCours) { saveEnAttente = true; return; }
   saveEnCours = true;
   try {
@@ -1806,9 +2036,13 @@ async function saveData() {
       cacheLocal();
       rafraichirEcranSiLibre();
     }
+    await hlEnvoye();
     setSyncStatus('ok', 'Synchronisé · ' + new Date().toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'}));
   } catch(e) {
-    setSyncStatus('err', e && e.message === 'conflit' ? 'Réessai à la prochaine sauvegarde' : 'Hors ligne — local utilisé');
+    await hlMemoriserAttente();
+    const m = e && e.message;
+    if (m === 'identifiants' || m === 'bloque') hlMotDePasseRefuse();
+    else setSyncStatus('err', m === 'conflit' ? 'Réessai à la prochaine sauvegarde' : 'Hors ligne · saisies gardées ici');
   } finally {
     saveEnCours = false;
     if (saveEnAttente) { saveEnAttente = false; saveData(); }
@@ -2172,7 +2406,12 @@ async function rafraichirDemandesAbsence() {
     const avant = JSON.stringify([DB.demandesAbsence || [], DB.absences || [], DB.demandesAttestation || []]);
     DB.demandesAbsence = fusionnerDemandes(DB.demandesAbsence, row.demandes);
     DB.demandesAttestation = fusionnerDemandes(DB.demandesAttestation, lu.data.demandesAttestation);
-    if (Array.isArray(row.absences)) { DB.absences = row.absences; normaliserAbsences(DB); }
+    if (Array.isArray(row.absences)) {
+      // Fusion avec ce qui a été saisi ici (sans réseau par exemple) au lieu de tout remplacer
+      const base = cloudBase ? (JSON.parse(cloudBase.json).absences || []) : [];
+      DB.absences = cloudBase ? fusion3(base, DB.absences || [], row.absences, 1, 'absences') : row.absences;
+      normaliserAbsences(DB);
+    }
     if (JSON.stringify([DB.demandesAbsence || [], DB.absences || [], DB.demandesAttestation || []]) !== avant) {
       cacheLocal();
       majBadgeDemandesAbsence();
@@ -2555,7 +2794,7 @@ async function syncAbsencesFromAppel(silencieux) {
 // Seulement pour les comptes qui voient les absences.
 let dernierSyncAppelAuto = 0;
 function syncAppelAuto(forcer) {
-  if (!currentUser || !identifiants || !peutVoirAbsences()) return;
+  if (!currentUser || !identifiants || hlArret || !peutVoirAbsences()) return;
   if (!forcer && Date.now() - dernierSyncAppelAuto < 5 * 60 * 1000) return;
   dernierSyncAppelAuto = Date.now();
   syncAbsencesFromAppel(true).catch(() => {});
@@ -2651,33 +2890,47 @@ async function doLogin() {
   const btnLogin = document.getElementById('btnLogin'), btnLoginHTML = btnLogin ? btnLogin.innerHTML : '';
   if (btnLogin) { btnLogin.disabled = true; btnLogin.classList.add('chargement'); btnLogin.innerHTML = '<span class="spinner" aria-hidden="true"></span> Chargement du carnet…'; }
   let lu = null;
+  modeHorsLigne = false; hlArret = false;
   try {
     lu = await cloudLire();
     await loadFromCloud(lu);
+    hlNoterAcces(u, p); // pour pouvoir rouvrir le carnet sans réseau
+    // Saisies faites sans réseau avec ce compte, pas encore envoyées : on les fusionne avec le cloud
+    const rec = await hlLireAttente(u);
+    if (rec) { appliquerDansDB(hlReprendre(rec, lu.data)); cacheLocal(); }
   } catch (e) {
-    identifiants = null;
     const m = e && e.message;
-    if (m === 'mdp_a_changer') { demanderNouveauMdp(u, p); return; }
-    errEl.textContent = m === 'identifiants' ? 'Identifiant ou mot de passe incorrect.'
-      : m === 'bloque' ? 'Trop d\'essais : réessayez dans 15 minutes.'
-      : 'Connexion internet nécessaire pour se connecter.';
-    errEl.classList.remove('hidden');
-    return;
+    if (m === 'mdp_a_changer') { identifiants = null; demanderNouveauMdp(u, p); return; }
+    let msg = m === 'identifiants' ? 'Identifiant ou mot de passe incorrect.'
+      : m === 'bloque' ? 'Trop d\'essais : réessayez dans 15 minutes.' : null;
+    // Pas de réseau : on ouvre le carnet gardé sur l'appareil (même compte que la dernière fois)
+    if (!msg) msg = await hlConnexionSansReseau(u, p);
+    if (msg) {
+      identifiants = null;
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+      return;
+    }
   } finally {
     connexionEnCours = false;
     if (btnLogin) { btnLogin.disabled = false; btnLogin.classList.remove('chargement'); btnLogin.innerHTML = btnLoginHTML; }
   }
   const user = DB.users.find(x => x.login === u);
   if (!user) { identifiants = null; errEl.textContent = 'Identifiant ou mot de passe incorrect.'; errEl.classList.remove('hidden'); return; }
-  user.pass = p; // pour les écrans « changer mon mot de passe » (jamais stocké sur l'appareil)
   currentUser = user;
-  user.derniereConnexion = new Date().toISOString();
+  // (sans réseau : on ne touche pas aux comptes, pour ne pas écraser au retour du réseau un compte modifié ailleurs)
+  if (!modeHorsLigne) {
+    user.pass = p; // pour les écrans « changer mon mot de passe » (jamais stocké sur l'appareil)
+    user.derniereConnexion = new Date().toISOString();
+  }
   if (!DB.connexionsLog) DB.connexionsLog = [];
   DB.connexionsLog.push({ login: user.login, nom: user.nom, role: user.role, date: new Date().toISOString() });
   if (DB.connexionsLog.length > 500) DB.connexionsLog = DB.connexionsLog.slice(-500);
   migrerComptesSpeciaux();
   saveData();
   setTimeout(() => syncAppelAuto(true), 2500); // absences de l'appli d'appel reprises sans bouton
+  if (modeHorsLigne) setSyncStatus('err', 'Hors ligne · saisies gardées ici');
+  setTimeout(hlBandeau, 0);
   document.getElementById('loginWrap').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   document.getElementById('headerUserName').textContent = user.nom;
@@ -2729,9 +2982,13 @@ document.addEventListener('keydown', e => {
 });
 
 function doLogout() {
+  const marque = hlMarque();
+  if (marque && identifiants && marque.login === identifiants.login && !hlArret
+      && !confirm('Des saisies faites sans réseau ne sont pas encore envoyées. Elles restent gardées sur cet appareil et partiront à la prochaine connexion avec ce compte.\n\nSe déconnecter quand même ?')) return;
   suiviEnvoyerTemps();
   currentUser = null;
   identifiants = null;
+  modeHorsLigne = false; hlArret = false;
   ribInfo = null; ribFichier = null; ribErreur = null; // le RIB ne reste pas en mémoire après déconnexion
   sigOublier();
   closeModal();
@@ -2745,6 +3002,7 @@ function doLogout() {
   document.getElementById('sidebarParent').classList.add('hidden');
   document.getElementById('sidebarSpecial').classList.add('hidden');
   document.getElementById('loginError').classList.add('hidden');
+  hlBandeau();
 }
 
 // ══════════════════════════════════════════
