@@ -12,7 +12,8 @@
 - **`templates/`** : PDF de candidature à préremplir.
 - `sw.js` : la copie gardée sur l'appareil s'affiche tout de suite, la version en ligne est téléchargée en arrière-plan et la page propose « Actualiser ». Les données Supabase ne passent jamais par le cache.
 - Données : Supabase, surtout par des fonctions RPC : `carnet_lire` et `carnet_ecrire` (le carnet entier en JSON), `carnet_fusion_famille` (ce qu'une famille a le droit d'ajouter : demandes d'absence, etc.), `carnet_suivi_lire`/`carnet_suivi_noter`, `inscriptions_admin`, `appel_lire`, `carnet_changer_mdp`, `carnet_docs_rh_purger`. Table `attestations` et bucket de stockage des attestations.
-- Services externes : EmailJS (e-mails), un script Google (synchronisation avec l'appli d'appel), jsPDF, pdf-lib, SheetJS, QR code.
+- Services externes : EmailJS (e-mails), jsPDF, pdf-lib, SheetJS, QR code.
+- Appli d'appel (dépôt jsp-cruzy) : elle envoie elle-même les absences au Carnet après chaque appel. Le Carnet rattrape ce qui manque tout seul à la connexion et au retour sur l'appli (`syncAppelAuto`), le bouton « Synchroniser » reste en secours.
 - Rôles : admin (chef de section et encadrement), comptes spéciaux aux accès configurables, familles (vue parent), JSP.
 
 ## S'orienter dans le code
