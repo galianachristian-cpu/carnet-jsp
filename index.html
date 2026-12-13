@@ -5620,6 +5620,11 @@ function rhHtml() {
       <h3 style="margin:14px 0 6px;font-size:16px"><i class="ti ti-file-check"></i> Dossier ${e(DB.saison || '')}</h3>
       ${!ds ? '<p class="an-small an-muted">Suivi des pièces de la saison non commencé.</p>' : dm.length ? `<div>${dm.map(p => `<span class="badge badge-rouge" style="margin:2px">✗ ${e(p.court)}</span>`).join('')}</div>` : '<p class="an-small" style="color:var(--vert)">Dossier de la saison complet ✓</p>'}
     </div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;font-size:16px"><i class="ti ti-shirt"></i> Tailles</h3>
+      <button class="an-btn" style="min-height:44px" onclick="rhModalTailles(${j.id})"><i class="ti ti-pencil"></i> Modifier les tailles</button></div>
+      ${rhTaillesHtml(j)}
+      <p class="an-small an-muted" style="margin:8px 0 0">Les mêmes tailles que dans Habillement : les modifier ici met aussi à jour la dotation et les besoins du stock.</p>
+    </div>
     <div class="card" style="grid-column:1/-1"><h3 style="margin:0 0 6px;font-size:16px"><i class="ti ti-paperclip"></i> Documents</h3>
       ${rhDocs === null ? '<p class="an-muted">Chargement…</p>' : `
       <div style="margin-bottom:10px">${att.map(a => `<span class="badge ${a.ok ? 'badge-vert' : 'badge-orange'}" style="margin:2px">${a.ok ? '✓' : '○'} ${e(a.t.label)}</span>`).join('')}</div>
@@ -5632,6 +5637,51 @@ function rhHtml() {
         : '<p class="an-muted">Aucun document. Photographie ou scanne les pièces avec « Ajouter un document ».</p>'}`}
     </div>
   </div>`;
+}
+// ── Tailles : mêmes données que l'Habillement (DB.habillement), pas de double saisie ──
+const RH_TAILLES_LONGUEURS = { pantalon: { champ: 'pantalonLongueur', label: 'Longueur pantalon TSI (cm)', ex: '78' }, pantalonSport: { champ: 'pantalonSportLongueur', label: 'Longueur pantalon sport (cm)', ex: '76' } };
+function rhTaillesArticles() { return STOCK_ARTICLES.filter(a => a.champ); }
+function rhTaillesListe(j) {
+  const hab = (DB.habillement || []).find(h => h.jspId === j.id) || {}, l = [];
+  rhTaillesArticles().forEach(a => {
+    l.push([a.label, hab[a.champ] || '']);
+    const lg = RH_TAILLES_LONGUEURS[a.id]; if (lg) l.push([lg.label, hab[lg.champ] ? hab[lg.champ] + ' cm' : '']);
+  });
+  return l;
+}
+function rhTaillesHtml(j) {
+  const e = escTexte, l = rhTaillesListe(j);
+  if (!l.some(x => x[1])) return '<p class="an-muted">Aucune taille saisie pour ce jeune.</p>';
+  return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${l.map(([lb, v]) => `<div style="padding:5px 0;border-bottom:1px solid var(--gris-bord)"><div class="an-small an-muted">${e(lb)}</div><div style="font-weight:600">${v ? e(v) : '<span class="an-muted" style="font-weight:400">—</span>'}</div></div>`).join('')}</div>`;
+}
+function rhModalTailles(jspId) {
+  const e = escTexte, j = DB.jsps.find(x => x.id == jspId); if (!j) return;
+  const hab = (DB.habillement || []).find(h => h.jspId === j.id) || {};
+  const champs = rhTaillesArticles().map(a => {
+    const lg = RH_TAILLES_LONGUEURS[a.id];
+    return `<div class="form-group"><label>${e(a.label)}</label><select id="rht-${a.champ}" style="min-height:44px"><option value="">--</option>${a.tailles.map(t => `<option ${hab[a.champ] === t ? 'selected' : ''}>${e(t)}</option>`).join('')}</select></div>`
+      + (lg ? `<div class="form-group"><label>${e(lg.label)}</label><input type="number" id="rht-${lg.champ}" min="0" step="1" inputmode="numeric" value="${e(hab[lg.champ] || '')}" placeholder="Ex : ${lg.ex}" style="min-height:44px"></div>` : '');
+  }).join('');
+  openModal(`<h3><i class="ti ti-shirt"></i> Tailles — ${e(j.prenom)} ${e(j.nom)}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 12px">${champs}</div>
+    <p class="an-small an-muted">Ces tailles servent aussi à l'Habillement (dotation et besoins du stock).</p>
+    <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Annuler</button><button class="btn-save" onclick="rhEnregistrerTailles(${j.id})">💾 Enregistrer</button></div>`);
+}
+function rhEnregistrerTailles(jspId) {
+  if (!DB.habillement) DB.habillement = [];
+  const id = Number(jspId), val = k => { const el = document.getElementById('rht-' + k); return el ? el.value.trim() : ''; };
+  const idx = DB.habillement.findIndex(h => h.jspId === id);
+  const entry = idx >= 0 ? { ...DB.habillement[idx] } : { jspId: id, gradePorte: '', statut: 'En attente', remarques: '' };
+  rhTaillesArticles().forEach(a => { entry[a.champ] = val(a.champ); const lg = RH_TAILLES_LONGUEURS[a.id]; if (lg) entry[lg.champ] = val(lg.champ); });
+  if (idx < 0 && !rhTaillesArticles().some(a => entry[a.champ])) { closeModal(); return; } // rien saisi : pas de dotation vide
+  // Même règle que la page Habillement : dotation de base incomplète → « Incomplet » (sauf si déjà validée)
+  if (entry.statut !== 'Validé') {
+    const base = ['veste', 'poloTsi', 'pantalon', 'casque', 'gants', 'chaussures', 'ceinture', 'parka'];
+    entry.statut = base.some(k => !entry[k]) ? 'Incomplet' : (entry.statut === 'Incomplet' ? 'En attente' : (entry.statut || 'En attente'));
+  }
+  entry.maj = new Date().toLocaleDateString('fr-FR');
+  if (idx >= 0) DB.habillement[idx] = entry; else DB.habillement.push(entry);
+  saveData(); closeModal(); showToast('Tailles enregistrées'); showSection('fiche-rh');
 }
 // ── Ajout d'un document (photo ou PDF) ──
 function rhChoisirFichier(jspId) {
@@ -5729,6 +5779,7 @@ function rhImprimer(jspId) {
     table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{width:38%;background:#f3f4f6}</style></head><body>
     <h1>Fiche RH — ${e(j.prenom)} ${e(j.nom)}</h1><div style="font-size:13px">Section JSP Cruzy-Quarante · ${e(j.promotion || '')} · imprimée le ${new Date().toLocaleDateString('fr-FR')}</div>
     <h2>Identité</h2><table>${lig('Né(e) le', (j.dateNaissance ? fmtDate(j.dateNaissance) : '') + (j.lieuNaissance ? ' à ' + j.lieuNaissance : ''))}${lig('Adresse', [j.adresse, [j.codePostal, j.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${lig('N° de sécurité sociale', j.numSecu)}${lig('Entrée dans la section', j.dateEngagement ? fmtDate(j.dateEngagement) : '')}${lig('Téléphones', [j.telPere && 'Père ' + j.telPere, j.telMere && 'Mère ' + j.telMere, j.telJSP && 'JSP ' + j.telJSP].filter(Boolean).join(' · '))}${lig('E-mail', j.email)}${lig("Contact d'urgence 1", [c1.prenom, c1.nom, c1.lien && '(' + c1.lien + ')', c1.tel1].filter(Boolean).join(' '))}${lig("Contact d'urgence 2", [c2.prenom, c2.nom, c2.lien && '(' + c2.lien + ')', c2.tel1].filter(Boolean).join(' '))}</table>
+    <h2>Tailles</h2><table>${rhTaillesListe(j).map(([l, x]) => lig(l, x)).join('')}</table>
     <h2>Étapes de formation</h2><table>${its.map(it => `<tr><th>${e(it.label)} (${e(it.etape)})</th><td>${v[it.id] ? 'Validée le ' + fmtDate(v[it.id]) : gradeNum(j.promotion) > gradeNum(it.etape) ? '<b>À régulariser</b>' : gradeNum(j.promotion) === gradeNum(it.etape) ? 'À valider cette année' : '—'}</td></tr>`).join('')}</table>
     <h2>Documents au dossier</h2><table>${DOCS_RH_TYPES.filter(t => t.key !== 'autre').map(t => { const n = rhDocsJSP(j.id).filter(d => d.type === t.key).length; return `<tr><th>${e(t.label)}</th><td>${n ? '✓ ' + (n > 1 ? n + ' fichiers' : 'au dossier') : ''}</td></tr>`; }).join('')}</table>
     <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
