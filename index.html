@@ -5734,6 +5734,7 @@ async function rhEnvoyer(jspId) {
   }
   closeModal(); showToast(n > 1 ? n + ' documents enregistrés' : 'Document enregistré');
   await rhCharger(true);
+  dinscDepuisRH(jspId, type);
   // La pièce correspond à une étape de formation pas encore validée : on propose de la valider
   const t = DOCS_RH_TYPES.find(x => x.key === type), j = DB.jsps.find(x => x.id == jspId), C = getCursus();
   if (t && t.etape && j && !(C.valeurs[j.id] || {})[t.etape]) {
@@ -26382,6 +26383,8 @@ function renderDossierInscCarte() {
   const faits = jsps.filter(j => j.dossierInscription && j.dossierInscription.date).length;
   const petit = 'padding:5px 10px;font-size:12px';
   const perso = dossierInscPerso();
+  dinscPrecharger();
+  const incomplets = jsps.filter(j => dinscManquantes(j).length).length;
   const lignes = jsps.map(j => {
     const e = j.dossierInscription;
     const etat = e && e.date
@@ -26393,9 +26396,13 @@ function renderDossierInscCarte() {
       : `<button class="btn-add" style="${petit}" onclick="dossierInscEmail(${j.id})"><i class="ti ti-mail"></i> E-mail</button>
          <button class="btn-add" style="${petit};background:#25D366" onclick="dossierInscWhatsApp(${j.id})"><i class="ti ti-brand-whatsapp"></i> WhatsApp</button>
          <button class="btn-cancel" style="${petit}" onclick="dossierInscMarquer(${j.id},'papier')" title="Il l'a déjà reçu (en main propre ou avant l'appli)"><i class="ti ti-check"></i> Déjà reçu</button>`;
+    const manq = dinscManquantes(j), nbP = INSC_PIECES.length - manq.length;
+    const pieces = `<button class="badge ${manq.length ? 'badge-orange' : 'badge-vert'}" style="border:none;cursor:pointer;font:inherit;font-size:12px" onclick="dinscModalPieces(${j.id})" title="Voir et cocher les pièces reçues"><i class="ti ti-checklist"></i> Pièces ${nbP}/${INSC_PIECES.length}</button>`;
+    const relance = j.relanceDossier && manq.length ? ` <span style="font-size:11px;color:var(--gris-txt)">relancé le ${escTexte(fmtDate(j.relanceDossier.date))}</span>` : '';
     return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:.5px solid var(--gris-bord)">
-      <div style="flex:1;min-width:150px"><strong>${escTexte(j.prenom)} ${escTexte(j.nom)}</strong><br>${etat}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${boutons}</div>
+      <div style="flex:1;min-width:150px"><strong>${escTexte(j.prenom)} ${escTexte(j.nom)}</strong><br>${etat} ${pieces}${relance}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${boutons}
+        <button class="btn-cancel" style="${petit}" onclick="dinscPrerempli(${j.id})" title="Dossier avec les informations déjà connues"><i class="ti ti-file-pencil"></i> Prérempli</button></div>
     </div>`;
   }).join('');
   return `
@@ -26403,7 +26410,7 @@ function renderDossierInscCarte() {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
       <div>
         <h3 style="font-size:15px;color:var(--bleu);margin:0 0 4px"><i class="ti ti-file-text"></i> Dossier d'inscription des nouveaux JSP 1</h3>
-        <div style="font-size:13px;color:var(--gris-txt)">${jsps.length ? faits + ' sur ' + jsps.length + ' déjà reçu' + (faits > 1 ? 's' : '') + '. ' : ''}Rien ne part tout seul : tu choisis à qui l'envoyer.</div>
+        <div style="font-size:13px;color:var(--gris-txt)">${jsps.length ? faits + ' sur ' + jsps.length + ' déjà reçu' + (faits > 1 ? 's' : '') + '. ' : ''}${incomplets ? '<b>' + incomplets + ' dossier' + (incomplets > 1 ? 's' : '') + ' incomplet' + (incomplets > 1 ? 's' : '') + '</b> (appuie sur « Pièces » pour relancer). ' : ''}Rien ne part tout seul : tu choisis à qui l'envoyer.</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <a class="btn-cancel" style="${petit};text-decoration:none;color:var(--bleu)" href="${escAttr(dossierInscLien())}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir le PDF</a>
@@ -26575,6 +26582,337 @@ function dossierInscOuvrirWA(id, num) {
   if (ok) ok.style.display = '';
   const aide = document.getElementById('dinsc_wa_aide');
   if (aide) aide.textContent = 'Une fois le message envoyé dans WhatsApp, appuie sur « C\'est envoyé » pour le noter.';
+}
+
+// ── Dossier prérempli, pièces reçues et relance des familles (envois toujours manuels) ──
+// Pièces suivies : celles de INSC_PIECES. Une pièce compte comme reçue si elle est cochée dans la fiche
+// (j.piecesDossier), dans la candidature en ligne (pieces) ou déposée dans la Fiche RH (types ci-dessous).
+const DINSC_RH_VERS_PIECE = { autorisation: 'dossier', certificat: 'certificat', vaccins: 'vaccin' };
+function dinscInscription(j) {
+  return j && j.inscriptionId ? (INSC.liste || []).find(i => i.id === j.inscriptionId) || null : null;
+}
+function dinscPieces(j) {
+  const res = {};
+  Object.keys(j.piecesDossier || {}).forEach(k => { res[k] = { date: j.piecesDossier[k], source: 'fiche' }; });
+  const insc = dinscInscription(j);
+  if (insc && insc.pieces) Object.keys(insc.pieces).forEach(k => { if (k.charAt(0) !== '_' && !res[k]) res[k] = { date: insc.pieces[k], source: 'inscription' }; });
+  if (rhDocs) rhDocsJSP(j.id).forEach(d => { const k = DINSC_RH_VERS_PIECE[d.type]; if (k && !res[k]) res[k] = { date: String(d.le || '').slice(0, 10), source: 'rh' }; });
+  return res;
+}
+function dinscManquantes(j) { const p = dinscPieces(j); return INSC_PIECES.filter(x => !p[x.key]); }
+// Charge en arrière-plan ce qui sert au décompte (candidatures et documents RH), une seule fois
+function dinscPrecharger() {
+  if (window._dinscPrecharge) return;
+  window._dinscPrecharge = true;
+  const attentes = [];
+  if (inscCle() && !INSC.chargeLe) attentes.push(inscCharger(true));
+  if (typeof peutFicheRH === 'function' && peutFicheRH() && !rhDocs) attentes.push(rhCharger());
+  if (attentes.length) Promise.all(attentes).catch(() => {}).then(() => inscRafraichirEcran());
+}
+
+function dinscModalPieces(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  const p = dinscPieces(j), manq = dinscManquantes(j);
+  const source = { inscription: 'cochée dans la candidature', rh: 'déposée dans la Fiche RH', fiche: '' };
+  openModalWide(`
+    <h3><i class="ti ti-checklist"></i> Pièces du dossier · ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+    <div style="display:grid;grid-template-columns:1fr;gap:2px;margin:8px 0 12px">
+      ${INSC_PIECES.map(x => {
+        const r = p[x.key], verrou = r && r.source === 'rh';
+        return `<label style="display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 0;border-bottom:.5px solid var(--gris-bord);cursor:${verrou ? 'default' : 'pointer'}">
+          <input type="checkbox" class="dinsc-piece" data-key="${x.key}" ${r ? 'checked' : ''} ${verrou ? 'disabled' : ''} style="width:20px;height:20px">
+          <span style="flex:1">${escTexte(x.label)}</span>
+          ${r ? `<span style="font-size:12px;color:var(--gris-txt)">${r.date ? escTexte(fmtDate(r.date)) : ''}${source[r.source] ? ' · ' + source[r.source] : ''}</span>` : ''}
+        </label>`;
+      }).join('')}
+    </div>
+    ${j.relanceDossier ? `<div style="font-size:13px;color:var(--gris-txt);margin-bottom:8px"><i class="ti ti-bell"></i> Dernière relance le ${escTexte(fmtDate(j.relanceDossier.date))} (${j.relanceDossier.par === 'email' ? 'e-mail' : 'WhatsApp'}).</div>` : ''}
+    <div class="modal-btns" style="flex-wrap:wrap">
+      <button class="btn-cancel" onclick="closeModal()">Fermer</button>
+      ${manq.length ? `<button class="btn-cancel" onclick="dinscPiecesEnregistrer(${j.id},'email')"><i class="ti ti-mail"></i> Relancer par e-mail</button>
+      <button class="btn-cancel" style="color:#128C7E" onclick="dinscPiecesEnregistrer(${j.id},'whatsapp')"><i class="ti ti-brand-whatsapp"></i> Relancer sur WhatsApp</button>` : ''}
+      <button class="btn-save" onclick="dinscPiecesEnregistrer(${j.id})"><i class="ti ti-check"></i> Enregistrer</button>
+    </div>`);
+}
+async function dinscPiecesEnregistrer(id, relance) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  const avant = dinscPieces(j), today = dateISOLocale(new Date()), pieces = {};
+  document.querySelectorAll('.dinsc-piece').forEach(cb => {
+    if (cb.disabled || !cb.checked) return;
+    const k = cb.dataset.key;
+    pieces[k] = (avant[k] && avant[k].date) || today;
+  });
+  // Candidature en ligne présente (et clé sur cet appareil) : c'est elle qui garde les pièces, comme dans « Ouvrir »
+  const insc = dinscInscription(j);
+  if (insc && inscCle()) {
+    const p = {};
+    Object.keys(insc.pieces || {}).forEach(k => { if (k.charAt(0) === '_') p[k] = insc.pieces[k]; });
+    INSC_PIECES.forEach(x => {
+      if (pieces[x.key]) p[x.key] = pieces[x.key];
+      else if (avant[x.key] && avant[x.key].source === 'rh') p[x.key] = avant[x.key].date || today;
+    });
+    const ancien = insc.pieces; insc.pieces = p;
+    try { await inscAppel('pieces', insc.id, p); j.piecesDossier = {}; }
+    catch (e) { insc.pieces = ancien; j.piecesDossier = pieces; showToast("La candidature en ligne n'a pas pu être mise à jour : pièces gardées dans la fiche.", true); }
+  } else {
+    j.piecesDossier = pieces;
+  }
+  saveData();
+  closeModal();
+  inscRafraichirEcran();
+  if (relance) dinscRelancer(id, relance);
+  else showToast('Pièces enregistrées');
+}
+
+// Document déposé dans la Fiche RH : la pièce correspondante est aussi cochée dans la candidature en ligne
+async function dinscDepuisRH(jspId, type) {
+  const k = DINSC_RH_VERS_PIECE[type], j = DB.jsps.find(x => x.id == jspId);
+  if (!k || !j) return;
+  const insc = dinscInscription(j);
+  if (!insc || !inscCle() || (insc.pieces && insc.pieces[k])) return;
+  const p = Object.assign({}, insc.pieces || {}); p[k] = dateISOLocale(new Date());
+  const ancien = insc.pieces; insc.pieces = p;
+  try { await inscAppel('pieces', insc.id, p); } catch (e) { insc.pieces = ancien; }
+}
+
+// ── Relance des pièces manquantes ──
+function dinscTexteRelance(j, wa) {
+  const manq = dinscManquantes(j).map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1));
+  if (wa) return '🚒 *JSP · Section de Cruzy-Quarante*\n\nBonjour ! Pour finaliser l\'inscription de *' + j.prenom + '*, il nous manque encore :\n'
+    + manq.map(m => '• ' + m).join('\n')
+    + '\n\nMerci de nous les remettre avant la rentrée, ou lors de la prochaine séance.\nLe dossier d\'inscription est ici si besoin : ' + dossierInscLien()
+    + '\n\nChef Galiana · Section JSP Cruzy-Quarante';
+  return `Bonjour,
+
+Pour finaliser l'inscription de ${j.prenom} à la section des Jeunes Sapeurs-Pompiers de Cruzy-Quarante, il nous manque encore :
+${manq.map(m => '- ' + m).join(' ;\n')}.
+
+Merci de nous les remettre avant la rentrée, ou lors de la prochaine séance.
+Si besoin, le dossier d'inscription est à imprimer ici :
+${dossierInscLien()}
+
+Pour toute question, répondez directement à ce message.
+
+Cordialement,
+Christian Galiana
+Chef de section JSP — CIS Cruzy-Quarante`;
+}
+function dinscRelancer(id, par) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  if (!dinscManquantes(j).length) { showToast('Toutes les pièces sont reçues : rien à relancer'); return; }
+  if (par === 'whatsapp') {
+    const tels = [];
+    [['Maman', j.telMere], ['Papa', j.telPere]].forEach(t => { const n = waNumero(t[1]); if (n && !tels.some(x => x.num === n)) tels.push({ lbl: t[0], num: n }); });
+    openModalWide(`
+      <h3><i class="ti ti-brand-whatsapp" style="color:#25D366"></i> Relance sur WhatsApp · ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+      <textarea id="dinsc_rel_wa" rows="10" style="width:100%;font-size:13px;margin-bottom:10px">${escTexte(dinscTexteRelance(j, true))}</textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+        ${tels.map(t => `<button class="btn-add" style="background:#25D366" onclick="dinscRelanceWA(${j.id},'${t.num}')"><i class="ti ti-brand-whatsapp"></i> ${escTexte(t.lbl)}</button>`).join('')}
+        <button class="btn-cancel" onclick="dinscRelanceWA(${j.id},'')"><i class="ti ti-users"></i> Choisir le contact</button>
+      </div>
+      <p style="font-size:12px;color:var(--gris-txt);text-align:center;margin:10px 0 0">Le message s'ouvre dans WhatsApp : c'est toi qui appuies sur Envoyer.</p>
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">Fermer</button>
+        <button class="btn-save" id="dinsc_rel_ok" style="display:none" onclick="dinscRelanceNoter(${j.id},'whatsapp')"><i class="ti ti-check"></i> C'est envoyé</button>
+      </div>`);
+    return;
+  }
+  openModalWide(`
+    <h3><i class="ti ti-mail"></i> Relance par e-mail · ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+    ${j.email ? `
+      <div class="form-group"><label>Destinataire</label><input type="email" id="dinsc_rel_dest" value="${escAttr(j.email)}"></div>
+      <div class="form-group"><label>Objet</label><input type="text" id="dinsc_rel_sujet" value="${escAttr('JSP Cruzy-Quarante — pièces à remettre pour ' + j.prenom)}"></div>
+      <div class="form-group"><label>Message <span style="font-weight:400;color:var(--gris-txt)">(modifiable)</span></label><textarea id="dinsc_rel_msg" rows="13" style="width:100%;font-size:13px">${escTexte(dinscTexteRelance(j, false))}</textarea></div>
+      <div id="dinsc_rel_etat" style="font-size:13px;color:var(--gris-txt)"></div>
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">Annuler</button>
+        <button class="btn-save" id="dinsc_rel_btn" onclick="dinscRelanceEmail(${j.id})"><i class="ti ti-send"></i> Envoyer l'e-mail</button>
+      </div>` : `
+      <p style="font-size:14px">Aucune adresse e-mail n'est enregistrée sur la fiche de ${escTexte(j.prenom)}. Relance la famille sur WhatsApp.</p>
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">Fermer</button>
+        <button class="btn-save" style="background:#25D366" onclick="dinscRelancer(${j.id},'whatsapp')"><i class="ti ti-brand-whatsapp"></i> WhatsApp</button>
+      </div>`}`);
+}
+function dinscRelanceWA(id, num) {
+  const el = document.getElementById('dinsc_rel_wa');
+  window.open('https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(el ? el.value : ''), '_blank');
+  const ok = document.getElementById('dinsc_rel_ok');
+  if (ok) ok.style.display = '';
+}
+async function dinscRelanceEmail(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  const dest = (document.getElementById('dinsc_rel_dest').value || '').trim();
+  const sujet = document.getElementById('dinsc_rel_sujet').value.trim();
+  const message = document.getElementById('dinsc_rel_msg').value;
+  const etat = document.getElementById('dinsc_rel_etat');
+  if (!j) return;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest)) { etat.textContent = "L'adresse e-mail n'est pas valide."; etat.style.color = 'var(--rouge)'; return; }
+  if (!window.emailjs) { etat.textContent = "L'envoi d'e-mails n'est pas disponible (connexion ?)."; etat.style.color = 'var(--rouge)'; return; }
+  if (!confirm('Envoyer la relance à : ' + dest + ' ?')) return;
+  const btn = document.getElementById('dinsc_rel_btn');
+  btn.disabled = true; btn.textContent = 'Envoi…';
+  try {
+    await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+      email_destinataire: dest, sujet, message,
+      name: 'Chef Galiana — JSP Cruzy-Quarante', email: 'galiana.christian@gmail.com'
+    });
+  } catch (e) {
+    btn.disabled = false; btn.innerHTML = '<i class="ti ti-send"></i> Envoyer l\'e-mail';
+    etat.textContent = "L'e-mail n'a pas pu partir. Vérifie la connexion et réessaie."; etat.style.color = 'var(--rouge)';
+    return;
+  }
+  dinscRelanceNoter(id, 'email');
+}
+function dinscRelanceNoter(id, par) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  j.relanceDossier = { date: dateISOLocale(new Date()), par };
+  saveData();
+  closeModal();
+  inscRafraichirEcran();
+  showToast('Relance notée pour la famille de ' + j.prenom);
+}
+
+// ── Dossier prérempli (PDF de l'appli + texte posé aux bons endroits) ──
+// Positions en points PDF (origine en bas à gauche), relevées par le script qui fabrique le PDF.
+// Si le PDF de l'appli change de mise en page, il faut les relever à nouveau.
+const DINSC_POS = {
+  1: { nom: [42, 622.3, 249.6], prenom: [303.6, 622.3, 249.6], F: [44, 586.3], M: [104, 586.3], naissance: [204.4, 582.3, 162.4, 'date'],
+       lieu: [390.9, 582.3, 162.4], adresse: [42, 542.3, 511.3], Cruzy: [44, 506.3], Quarante: [99.7, 506.3], Montouliers: [172.2, 506.3],
+       Villespassans: [256.6, 506.3], cp: [443.3, 502.3, 110], tel: [42, 462.3, 249.6], email: [303.6, 462.3, 249.6],
+       haut: [42, 410.3, 162.4], bas: [216.4, 410.3, 162.4], pointure: [390.9, 410.3, 162.4] },
+  rep: [ { nom: [42, 340.3, 249.6], prenom: [303.6, 340.3, 249.6], 'Père': [44, 304.3], 'Mère': [95.5, 304.3], 'Tuteur légal': [150.6, 304.3], tel: [252, 300.3, 120], email: [384, 300.3, 169.3] },
+         { nom: [42, 230.3, 249.6], prenom: [303.6, 230.3, 249.6], 'Père': [44, 194.3], 'Mère': [95.5, 194.3], 'Tuteur légal': [150.6, 194.3], tel: [252, 190.3, 120], email: [384, 190.3, 169.3] } ],
+  2: { nom: [42, 636.1, 249.6], prenom: [303.6, 636.1, 249.6], naissance: [42, 596.1, 130, 'date'], lieu: [184, 596.1, 369.3] },
+  3: { nomPrenom: [42, 468.3, 359.3], naissance: [413.3, 468.3, 140, 'date'] },
+  4: { allergies: [42, 618.3, 511.3, 'grand'], traitement: [42, 574.3, 511.3, 'grand'], autres: [42, 530.3, 511.3, 'grand'],
+       rappel: [42, 490.3, 140, 'date'], medecin: [194, 490.3, 217.3], medecinTel: [423.3, 490.3, 130],
+       autorisations: [441.3, 402.0, 376.0, 350.0], ouiX: 441.3, nonX: 499.3,
+       seul: [50, 279.7], accompagne: [272, 279.7], personnes: [42, 235.7, 511.3, 'grand'], tel1: [42, 165.7, 249.6], tel2: [303.6, 165.7, 249.6] },
+  5: { rep1: [42, 622.3, 249.6], rep2: [303.6, 622.3, 249.6], enfant: [42, 582.3, 511.3], image: [533.3, 507.3, 481.3] }
+};
+function dinscDonnees(j) {
+  const insc = dinscInscription(j), d = (insc && insc.donnees) || {}, ji = d.jsp || {};
+  let reps = (d.representants || []).filter(r => r && (r.nom || r.prenom)).map(r => ({ nom: r.nom, prenom: r.prenom, lien: r.lien, tel: r.tel, email: r.email }));
+  if (!reps.length) reps = [j.contact1, j.contact2].filter(c => c && (c.nom || c.prenom))
+    .map((c, k) => ({ nom: c.nom, prenom: c.prenom, lien: c.lien, tel: c.tel1, email: k === 0 ? j.email : '' }));
+  return {
+    insc, reps: reps.slice(0, 2),
+    sante: d.sante || null, autorisations: d.autorisations || null,
+    image: d.droitImage || (j.droitImage && Object.keys(j.droitImage).length ? j.droitImage : null),
+    tailles: j.tailles || ji.tailles || {}, emailJeune: ji.email || '', telJeune: j.telJSP || ji.tel || ''
+  };
+}
+async function dinscPrerempli(id) {
+  const j = DB.jsps.find(x => x.id == id);
+  if (!j) return;
+  if (typeof PDFLib === 'undefined') { alert("L'outil PDF n'est pas chargé (connexion ?). Réessaie dans un instant."); return; }
+  if (j.inscriptionId && inscCle() && !dinscInscription(j)) { try { await inscCharger(true); } catch (e) {} }
+  showToast('Préparation du dossier…');
+  let octets;
+  try {
+    const rep = await fetch(DOSSIER_INSC_FICHIER, { cache: 'no-cache' });
+    if (!rep.ok) throw new Error('pdf');
+    octets = await rep.arrayBuffer();
+  } catch (e) { alert("Le dossier n'a pas pu être chargé (connexion ?)."); return; }
+  const D = dinscDonnees(j);
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc = await PDFDocument.load(octets);
+  const police = await doc.embedFont(StandardFonts.Helvetica);
+  const encre = rgb(0.05, 0.17, 0.42);
+  const pages = doc.getPages();
+  const propre = t => String(t == null ? '' : t).replace(/[\r\n\t]+/g, ' ').replace(/[^\x20-\x7E -ÿ€œŒ’‘“”…–—]/g, '').trim();
+  const ecrire = (pg, pos, texte) => {
+    texte = propre(texte); if (!texte || !pos) return;
+    const [x, y, w, mode] = pos, h = mode === 'grand' ? 24 : 20;
+    if (mode === 'date') {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(texte); if (!m) return;
+      [[m[3], 6], [m[2], w * 0.30 + 7], [m[1], w * 0.56 + 7]].forEach(([t, dx]) => pages[pg - 1].drawText(t, { x: x + dx, y: y + 6, size: 10.5, font: police, color: encre }));
+      return;
+    }
+    let taille = 10.5;
+    while (taille > 6.5 && police.widthOfTextAtSize(texte, taille) > w - 12) taille -= 0.5;
+    while (texte.length > 3 && police.widthOfTextAtSize(texte, taille) > w - 12) texte = texte.slice(0, -2) + '…';
+    pages[pg - 1].drawText(texte, { x: x + 6, y: y + (h - taille) / 2 + 1.5, size: taille, font: police, color: encre });
+  };
+  const cocher = (pg, pos) => {
+    if (!pos) return;
+    const [x, y] = pos, p = pages[pg - 1];
+    p.drawLine({ start: { x: x + 2, y: y + 5 }, end: { x: x + 4.3, y: y + 2.2 }, thickness: 1.6, color: encre });
+    p.drawLine({ start: { x: x + 4.3, y: y + 2.2 }, end: { x: x + 8.6, y: y + 8.6 }, thickness: 1.6, color: encre });
+  };
+  const P1 = DINSC_POS[1];
+  ecrire(1, P1.nom, (j.nom || '').toUpperCase()); ecrire(1, P1.prenom, j.prenom);
+  cocher(1, j.sexe === 'F' ? P1.F : P1.M);
+  ecrire(1, P1.naissance, j.dateNaissance); ecrire(1, P1.lieu, j.lieuNaissance);
+  ecrire(1, P1.adresse, j.adresse); cocher(1, P1[j.ville]); ecrire(1, P1.cp, j.codePostal);
+  ecrire(1, P1.tel, D.telJeune); ecrire(1, P1.email, D.emailJeune);
+  ecrire(1, P1.haut, D.tailles.haut); ecrire(1, P1.bas, D.tailles.bas); ecrire(1, P1.pointure, D.tailles.pointure);
+  D.reps.forEach((r, k) => {
+    const R = DINSC_POS.rep[k];
+    ecrire(1, R.nom, (r.nom || '').toUpperCase()); ecrire(1, R.prenom, r.prenom);
+    const lien = Object.keys(R).find(l => ['Père', 'Mère', 'Tuteur légal'].includes(l) && (r.lien || '').toLowerCase().startsWith(l.toLowerCase().slice(0, 4)));
+    if (lien) cocher(1, R[lien]);
+    ecrire(1, R.tel, r.tel); ecrire(1, R.email, r.email);
+  });
+  const P2 = DINSC_POS[2];
+  ecrire(2, P2.nom, (j.nom || '').toUpperCase()); ecrire(2, P2.prenom, j.prenom); ecrire(2, P2.naissance, j.dateNaissance); ecrire(2, P2.lieu, j.lieuNaissance);
+  const P3 = DINSC_POS[3];
+  ecrire(3, P3.nomPrenom, (j.nom || '').toUpperCase() + ' ' + (j.prenom || '')); ecrire(3, P3.naissance, j.dateNaissance);
+  const P4 = DINSC_POS[4];
+  if (D.sante) {
+    ecrire(4, P4.allergies, D.sante.allergies); ecrire(4, P4.traitement, D.sante.traitement); ecrire(4, P4.autres, D.sante.autres);
+    ecrire(4, P4.rappel, D.sante.rappelTetanos); ecrire(4, P4.medecin, D.sante.medecin); ecrire(4, P4.medecinTel, D.sante.medecinTel);
+  }
+  if (D.autorisations) {
+    const a = D.autorisations, ys = P4.autorisations;
+    [a.soins, a.hospitalisation, a.sortieSoins, a.transport].forEach((v, k) => cocher(4, [v ? P4.ouiX : P4.nonX, ys[k]]));
+    cocher(4, a.repartSeul ? P4.seul : P4.accompagne);
+    if (!a.repartSeul) ecrire(4, P4.personnes, a.personnesAutorisees);
+  }
+  ecrire(4, P4.tel1, D.reps[0] && D.reps[0].tel); ecrire(4, P4.tel2, D.reps[1] && D.reps[1].tel);
+  const P5 = DINSC_POS[5], nomRep = r => r ? (r.prenom || '') + ' ' + (r.nom || '').toUpperCase() : '';
+  ecrire(5, P5.rep1, nomRep(D.reps[0])); ecrire(5, P5.rep2, nomRep(D.reps[1]));
+  ecrire(5, P5.enfant, (j.prenom || '') + ' ' + (j.nom || '').toUpperCase());
+  if (D.image) [D.image.interne, D.image.web, D.image.presse].forEach((v, k) => cocher(5, [v ? 441.3 : 499.3, P5.image[k]]));
+
+  const blob = new Blob([await doc.save()], { type: 'application/pdf' });
+  const nomFichier = ('Dossier_inscription_' + (j.prenom || '') + '_' + (j.nom || '')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_') + '.pdf';
+  window._dinscFichier = new File([blob], nomFichier, { type: 'application/pdf' });
+  const manque = [];
+  if (!D.sante) manque.push('santé');
+  if (!D.autorisations) manque.push('autorisations');
+  if (!D.image) manque.push("droit à l'image");
+  openModalWide(`
+    <h3><i class="ti ti-file-check"></i> Dossier prérempli · ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+    <p style="font-size:14px;margin:6px 0">Le dossier est prêt avec les informations connues${D.insc ? ' (fiche et candidature en ligne)' : ' (fiche JSP)'}. La famille vérifie, complète et signe.</p>
+    ${manque.length ? `<p style="font-size:13px;color:var(--gris-txt);margin:6px 0">À remplir par la famille : ${escTexte(manque.join(', '))}${j.inscriptionId && !inscCle() ? " (saisis la clé des inscriptions sur cet appareil pour reprendre ces réponses de la candidature)" : ''}.</p>` : ''}
+    ${dossierInscPerso() ? `<p style="font-size:13px;color:var(--orange);margin:6px 0"><i class="ti ti-info-circle"></i> Le préremplissage utilise le dossier de l'appli, pas ton PDF déposé.</p>` : ''}
+    <div style="background:var(--orange-pale);color:var(--orange);padding:8px 12px;border-radius:8px;font-size:13px;margin:10px 0"><i class="ti ti-lock"></i> Il contient des informations personnelles${D.sante ? ' et médicales' : ''} : ne l'envoie qu'à la famille de ${escTexte(j.prenom)}.</div>
+    <div class="modal-btns" style="flex-wrap:wrap">
+      <button class="btn-cancel" onclick="closeModal()">Fermer</button>
+      <button class="btn-cancel" onclick="dinscPrerempliTelecharger()"><i class="ti ti-download"></i> Télécharger / imprimer</button>
+      <button class="btn-save" style="background:#25D366" onclick="dinscPrerempliPartager()"><i class="ti ti-share"></i> Partager</button>
+    </div>`);
+}
+function dinscPrerempliTelecharger() {
+  const f = window._dinscFichier; if (!f) return;
+  const url = URL.createObjectURL(f), a = document.createElement('a');
+  a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function dinscPrerempliPartager() {
+  const f = window._dinscFichier; if (!f) return;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], text: "Dossier d'inscription JSP à vérifier, compléter et signer." }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  dinscPrerempliTelecharger();
+  showNotifToast('PDF téléchargé : joins-le dans WhatsApp ou dans un e-mail');
 }
 
 async function inscChangerConfig(modif) {
