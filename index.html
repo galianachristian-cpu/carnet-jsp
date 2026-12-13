@@ -26311,7 +26311,10 @@ function inscWhatsAppTexte() { window.open('https://wa.me/?text=' + encodeURICom
 // Le PDF vierge est publié avec l'appli (documents/). Le suivi est gardé dans la fiche JSP :
 // j.dossierInscription = { date: 'AAAA-MM-JJ', par: 'email' | 'whatsapp' | 'papier' }.
 const DOSSIER_INSC_FICHIER = 'documents/dossier-inscription-jsp-cruzy-quarante.pdf';
-function dossierInscLien() { return LIEN_APP_JSP + DOSSIER_INSC_FICHIER; }
+const DOSSIER_INSC_WORD = 'documents/dossier-inscription-jsp-cruzy-quarante.docx';
+// Version déposée depuis l'appli (DB.dossierInscriptionPdf = { url, nom, date }) : elle remplace celle de l'appli.
+function dossierInscPerso() { const d = DB.dossierInscriptionPdf; return d && d.url ? d : null; }
+function dossierInscLien() { const d = dossierInscPerso(); return d ? d.url : LIEN_APP_JSP + DOSSIER_INSC_FICHIER; }
 function dossierInscJSP() {
   return DB.jsps.filter(j => j.promotion === 'JSP 1')
     .sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr') || (a.prenom || '').localeCompare(b.prenom || '', 'fr'));
@@ -26326,6 +26329,7 @@ function renderDossierInscCarte() {
   const jsps = dossierInscJSP();
   const faits = jsps.filter(j => j.dossierInscription && j.dossierInscription.date).length;
   const petit = 'padding:5px 10px;font-size:12px';
+  const perso = dossierInscPerso();
   const lignes = jsps.map(j => {
     const e = j.dossierInscription;
     const etat = e && e.date
@@ -26350,12 +26354,51 @@ function renderDossierInscCarte() {
         <div style="font-size:13px;color:var(--gris-txt)">${jsps.length ? faits + ' sur ' + jsps.length + ' déjà reçu' + (faits > 1 ? 's' : '') + '. ' : ''}Rien ne part tout seul : tu choisis à qui l'envoyer.</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <a class="btn-cancel" style="${petit};text-decoration:none;color:var(--bleu)" href="${DOSSIER_INSC_FICHIER}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir le PDF</a>
+        <a class="btn-cancel" style="${petit};text-decoration:none;color:var(--bleu)" href="${escAttr(dossierInscLien())}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir le PDF</a>
         <button class="btn-cancel" style="${petit}" onclick="dossierInscCopierLien()"><i class="ti ti-copy"></i> Copier le lien</button>
       </div>
     </div>
+    <div style="background:var(--gris-bg);border-radius:8px;padding:10px 12px;margin:8px 0 4px;font-size:13px">
+      <div style="margin-bottom:8px"><i class="ti ti-file-description"></i> Version envoyée aux familles : ${perso
+        ? `<strong>${escTexte(perso.nom || 'ton fichier')}</strong>, déposé le ${escTexte(fmtDate(perso.date))}`
+        : "<strong>dossier de l'appli</strong> (version décembre 2026)"}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <a class="btn-cancel" style="${petit};text-decoration:none;color:var(--bleu)" href="${DOSSIER_INSC_WORD}" download><i class="ti ti-file-word"></i> Télécharger en Word</a>
+        <label class="btn-cancel" style="${petit};cursor:pointer;margin:0"><i class="ti ti-upload"></i> Remplacer par mon PDF<input type="file" accept="application/pdf,.pdf" style="display:none" onchange="dossierInscDeposer(this)"></label>
+        ${perso ? `<button class="btn-cancel" style="${petit};color:var(--rouge)" onclick="dossierInscRevenir()"><i class="ti ti-arrow-back-up"></i> Revenir au dossier de l'appli</button>` : ''}
+      </div>
+      <div style="font-size:12px;color:var(--gris-txt);margin-top:6px">Pour le modifier : télécharge la version Word, fais tes changements, enregistre-la en PDF, puis « Remplacer par mon PDF ».</div>
+    </div>
     ${jsps.length ? lignes : `<p style="font-size:13px;color:var(--gris-txt);margin:8px 0 0">Aucun JSP 1 pour l'instant. Les nouveaux apparaîtront ici dès que leur fiche sera créée (en validant leur candidature, ou à la main dans « Liste des JSP »). En attendant, « Copier le lien » permet d'envoyer le dossier à n'importe qui.</p>`}
   </div>`;
+}
+async function dossierInscDeposer(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { alert('Choisis un fichier PDF (dans Word : Fichier > Enregistrer sous > PDF).'); return; }
+  if (f.size > 1048576) { alert('Ce PDF fait ' + (f.size / 1048576).toFixed(1).replace('.', ',') + ' Mo : la limite est de 1 Mo. Dans Word, choisis « Taille minimale » en l\'enregistrant en PDF.'); return; }
+  if (!supabaseClient) { alert("Pas de connexion internet : le fichier n'a pas pu être déposé."); return; }
+  if (!confirm('Utiliser « ' + f.name + ' » comme dossier d\'inscription ?\n\nLes prochains envois (e-mail, WhatsApp, lien copié) utiliseront ce fichier. Les liens déjà envoyés restent valables.')) return;
+  showToast('Envoi du fichier…');
+  try {
+    const nom = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => (Math.random() * 16 | 0).toString(16))) + '.pdf';
+    const { error } = await supabaseClient.storage.from('attestations').upload(nom, f, { contentType: 'application/pdf', upsert: false });
+    if (error) throw error;
+    DB.dossierInscriptionPdf = { url: SUPABASE_URL + '/storage/v1/object/public/attestations/' + nom, nom: f.name, date: dateISOLocale(new Date()) };
+    saveData();
+    inscRafraichirEcran();
+    showToast('Nouveau dossier en place');
+  } catch (e) {
+    showToast("Le fichier n'a pas pu être déposé. Vérifie la connexion et réessaie.", true);
+  }
+}
+function dossierInscRevenir() {
+  if (!confirm("Revenir au dossier de l'appli ? Ton fichier ne sera plus envoyé aux familles.")) return;
+  DB.dossierInscriptionPdf = null;
+  saveData();
+  inscRafraichirEcran();
+  showToast("Dossier de l'appli remis en place");
 }
 function dossierInscCopierLien() {
   const lien = dossierInscLien();
@@ -26773,7 +26816,7 @@ async function inscEnvoyerEmail(id, type) {
     if (fiche) {
       fiche.emailCandidatureRetenue = dateISOLocale(new Date());
       // le message contient le lien du dossier d'inscription : on le note comme envoyé
-      if (!(fiche.dossierInscription && fiche.dossierInscription.date) && message.indexOf(DOSSIER_INSC_FICHIER) !== -1) fiche.dossierInscription = { date: fiche.emailCandidatureRetenue, par: 'email' };
+      if (!(fiche.dossierInscription && fiche.dossierInscription.date) && message.indexOf(dossierInscLien()) !== -1) fiche.dossierInscription = { date: fiche.emailCandidatureRetenue, par: 'email' };
       saveData();
     }
   }
