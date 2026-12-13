@@ -2211,6 +2211,7 @@ async function envoyerDemandeAbsence() {
   if (!m) { showToast('Merci de choisir la raison de l\'absence', true); return; }
   if (m.justif && commentaire.length < JUSTIF_MIN) { showToast('Merci d\'expliquer la raison en une phrase', true); document.getElementById('da_comm').focus(); return; }
   if (!document.getElementById('da_ok').checked) { showToast('Merci de cocher la case de confirmation', true); return; }
+  if (excuseTardive({ date, ts: Date.now() }) && !confirm("La séance a déjà commencé : votre message sera marqué comme envoyé en retard.\n\nMerci de prévenir à l'avance la prochaine fois.\n\nEnvoyer quand même ?")) return;
   if (m.certificat && !fichier && !confirm("Sans certificat médical, l'absence sera comptée comme NON excusée.\n\nVous pourrez ajouter le certificat plus tard depuis la page Absences.\n\nEnvoyer quand même ?")) return;
   const btn = document.getElementById('da_btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
@@ -2287,7 +2288,7 @@ function renderDemandesParent(j) {
        <button class="btn-save" style="padding:4px 10px;font-size:12px;margin-top:4px" onclick="modalCertificatAbsence('${escTexte(String(d.id))}')"><i class="ti ti-upload"></i> Ajouter le certificat</button>`;
   return `<div class="table-card" style="margin-bottom:16px"><table>
     <thead><tr><th>Absence signalée pour le</th><th>Raison</th><th>Suite donnée</th></tr></thead>
-    <tbody>${list.map(d => `<tr><td>${fmtDate(d.date)}</td><td>${escTexte(d.motif)}${certif(d)}</td><td style="font-size:13px">${certificatManquant(d) && d.statut === 'refusee' ? 'Non excusée : certificat attendu' : (libelles[d.statut] || '')}</td></tr>`).join('')}</tbody>
+    <tbody>${list.map(d => `<tr><td>${fmtDate(d.date)}</td><td>${escTexte(d.motif)}${certif(d)}${excuseTardive(d) ? '<div style="font-size:12px;color:#9a3412;margin-top:4px">⏰ Envoyée après le début de la séance</div>' : ''}</td><td style="font-size:13px">${certificatManquant(d) && d.statut === 'refusee' ? 'Non excusée : certificat attendu' : (libelles[d.statut] || '')}</td></tr>`).join('')}</tbody>
   </table></div>`;
 }
 
@@ -2308,7 +2309,7 @@ function blocDemandesAbsence() {
     <div style="font-weight:700;color:#1e40af;font-size:14px;margin-bottom:4px">📩 ${en.length} absence${en.length > 1 ? 's' : ''} annoncée${en.length > 1 ? 's' : ''} par les familles</div>
     <div style="font-size:12px;color:var(--gris-txt);margin-bottom:10px">Elles sont confirmées lors de l'appel. Si l'enfant vient finalement, il suffit de le marquer présent.</div>
     ${en.map(d => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:white;border:1px solid #dbeafe;border-radius:8px;padding:8px 12px;margin-bottom:6px">
-      <div style="flex:1;min-width:200px"><strong>${escTexte(d.prenom)} ${escTexte(d.nom)}</strong> · ${fmtDate(d.date)} · ${escTexte(d.motif)}${certificatChefHtml(d)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">« ${escTexte(d.commentaire)} »</div>` : ''}</div>
+      <div style="flex:1;min-width:200px"><strong>${escTexte(d.prenom)} ${escTexte(d.nom)}</strong> · ${fmtDate(d.date)} · ${escTexte(d.motif)}${certificatChefHtml(d)}${badgeTardive(d)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">« ${escTexte(d.commentaire)} »</div>` : ''}</div>
       <button class="btn-save" style="padding:5px 12px;font-size:12px" onclick="traiterDemandeAbsence(${d.id},'validee')">Enregistrer maintenant</button>
       <button class="btn-cancel" style="padding:5px 12px;font-size:12px" onclick="traiterDemandeAbsence(${d.id},'refusee')">Refuser</button>
     </div>`).join('')}
@@ -4735,7 +4736,7 @@ function carteBrevet() {
   const aPresenter = chef ? DB.jsps.filter(j => !j.brevetObtenu && gradeNum(j.promotion) === 3 && brevetAge(j, a) && !brevetPresente(j, a)) : [];
   const cartes = liste.map(j => {
     const et = brevetEtapes(j), reste = et.filter(x => !x.ok);
-    return `<article class="brv-carte"><div class="brv-qui">${brevetAnneau(et.length - reste.length, et.length)}<div><b>${e(j.prenom)} ${e(j.nom)}</b><small>${brevetPresente(j, a) || brevetPassagePrevu(j, a) ? 'JSP 4 à la soirée coquillage' : e(j.promotion)} · ${reste.length ? reste.length + (reste.length > 1 ? ' étapes' : ' étape') + ' à valider' : 'toutes les étapes sont validées'}</small></div></div>
+    return `<article class="brv-carte"><div class="brv-qui">${brevetAnneau(et.length - reste.length, et.length)}<div><b>${e(j.prenom)} ${e(j.nom)}</b><small>${brevetPresente(j, a) || brevetPassagePrevu(j, a) ? 'JSP 4 à la soirée coquillage' : e(j.promotion)} · ${reste.length ? reste.length + (reste.length > 1 ? ' étapes' : ' étape') + ' à valider' : 'toutes les étapes sont validées'}</small>${presenceBrevetHtml(j)}</div></div>
       ${reste.length ? `<ul class="brv-reste">${reste.map(x => `<li>${e(x.nom)}</li>`).join('')}</ul>` : ''}
       ${chef ? `<div class="brv-actions"><button type="button" onclick="ficheJSP(${Number(j.id)})"><i class="ti ti-list-check" aria-hidden="true"></i> Valider des étapes</button><button type="button" onclick="brevetMarquer(${Number(j.id)},true)">A déjà le brevet</button>${brevetPresente(j, a) ? `<button type="button" onclick="brevetPresenter(${Number(j.id)},false)">Retirer</button>` : ''}</div>` : ''}</article>`;
   }).join('');
@@ -7190,6 +7191,7 @@ function renderDashboard() {
       <button id="btnSyncAppel" class="btn-add btn-sync-appel" style="background:#16a34a;font-size:13px" onclick="syncAbsencesFromAppel()"><i class="ti ti-refresh"></i> Synchroniser avec l\'appli d\'appel</button>
     </div></div>
     ${blocDemandesAttestation()}
+    ${carteRappelAbsences()}
     ${sigCarte()}
     ${banniereAccueil(prochains[0])}
     ${carteBrevet()}
@@ -8059,6 +8061,7 @@ function renderAbsences(jspFilt, toutesSaisons) {
       </div>
     </div>
     ${blocDemandesAbsence()}
+    ${carteRappelAbsences()}
     ${bandeauAlerte}
     <div class="jsp-selector" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <label><i class="ti ti-filter" aria-hidden="true"></i> Filtrer :</label>
@@ -8113,13 +8116,139 @@ function blocHistoriqueDemandes(toutesSaisons) {
         return `<tr>
           <td style="white-space:nowrap">${fmtDate(d.date)}</td>
           <td><strong>${escTexte(d.prenom || '')} ${escTexte(d.nom || '')}</strong></td>
-          <td>${escTexte(d.motif || '')}${certificatChefHtml(d)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">${escTexte(d.commentaire)}</div>` : ''}</td>
+          <td>${escTexte(d.motif || '')}${certificatChefHtml(d)}${badgeTardive(d)}${d.commentaire ? `<div style="font-size:12px;color:var(--gris-txt)">${escTexte(d.commentaire)}</div>` : ''}</td>
           <td>${d.statut === 'validee' ? '<span class="badge badge-vert">Validée</span>' : '<span class="badge badge-rouge">Refusée</span>'}</td>
           <td style="font-size:13px;white-space:nowrap">${quand}${par ? `<div style="font-size:12px;color:var(--gris-txt)">${par}</div>` : ''}</td>
           <td style="font-size:13px">${d.statut !== 'validee' ? '—' : presente ? '✅ oui' : '<span style="color:var(--rouge)">supprimée</span>'}</td>
         </tr>`;
       }).join('')}</tbody></table></div>` : '<p style="font-size:13px;color:var(--gris-txt);margin-top:10px">Aucune demande traitée pour l\'instant.</p>'}
   </details>`;
+}
+
+// ══════════════════════════════════════════
+//  ASSIDUITÉ : compteur des familles, alerte à 2 absences, mail de rappel, excuses tardives
+//  Seuil du règlement intérieur : au-delà de 3 absences non justifiées, le JSP pourra être radié.
+//  Le mail de rappel est préparé ici, relu et envoyé par le chef de section (jamais automatique).
+// ══════════════════════════════════════════
+const SEUIL_RADIATION = 3, SEUIL_RAPPEL = 2;
+const HEURE_SEANCE_DEFAUT = '09:00'; // si l'événement du planning n'a pas d'heure
+function peutVoirAbsences() { return !!currentUser && (currentUser.role === 'admin' || !!(currentUser.acces && currentUser.acces.absences)); }
+function absencesNonJustifiees(jspId) {
+  return (DB.absences || []).filter(a => a.jspId == jspId && a.saison === DB.saison && !a.excusee && a.statut !== 'retard' && a.statut !== 'excuse_retard')
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+
+// ── 1. Compteur visible par les familles ──
+function compteurAbsencesFamille(j) {
+  const nb = absencesNonJustifiees(j.id).length, st = getAbsenceStats(j.id);
+  const niv = nb >= SEUIL_RADIATION ? 'rouge' : nb >= 1 ? 'orange' : 'vert';
+  const c = { vert: ['#f0fdf4', '#bbf7d0', '#166534'], orange: ['#fff7ed', '#fed7aa', '#9a3412'], rouge: ['#fef2f2', '#fecaca', '#991b1b'] }[niv];
+  const texte = niv === 'vert' ? 'Aucune absence non justifiée cette saison. Continuez comme ça !'
+    : niv === 'orange' ? `Attention : au-delà de ${SEUIL_RADIATION} absences non justifiées, ${escTexte(j.prenom)} pourra être radié(e) de la section (règlement intérieur).`
+    : `Le seuil de ${SEUIL_RADIATION} absences non justifiées est atteint : ${escTexte(j.prenom)} peut être radié(e) de la section. Merci de contacter le chef de section.`;
+  return `<div style="display:flex;gap:14px;align-items:center;background:${c[0]};border:1.5px solid ${c[1]};border-radius:12px;padding:12px 16px;margin-bottom:16px">
+    <div style="text-align:center;min-width:64px"><div style="font-size:28px;font-weight:800;color:${c[2]};line-height:1">${nb}<span style="font-size:16px;font-weight:600"> / ${SEUIL_RADIATION}</span></div>
+      <div style="font-size:11px;color:${c[2]}">non justifiée${nb > 1 ? 's' : ''}</div></div>
+    <div style="font-size:13px;color:${c[2]};line-height:1.45"><strong>Absences de la saison ${escTexte(DB.saison)}</strong> · ${st.exc} excusée${st.exc > 1 ? 's' : ''}<br>${texte}</div>
+  </div>`;
+}
+
+// ── 2. Alerte pour l'encadrement : JSP à 2 absences non justifiées ou plus ──
+function jspsARappeler() {
+  return (DB.jsps || []).map(j => ({ j, abs: absencesNonJustifiees(j.id) })).filter(x => x.abs.length >= SEUIL_RAPPEL)
+    .sort((a, b) => b.abs.length - a.abs.length || (a.j.nom || '').localeCompare(b.j.nom || ''));
+}
+function dernierRappel(jspId) {
+  return (DB.rappelsAbsence || []).filter(r => r.jspId == jspId).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+}
+function carteRappelAbsences() {
+  if (!peutVoirAbsences()) return '';
+  const l = jspsARappeler(); if (!l.length) return '';
+  return `<div style="background:#fff7ed;border:1.5px solid #fed7aa;border-radius:10px;padding:14px 18px;margin-bottom:18px">
+    <div style="font-weight:700;color:#9a3412;font-size:14px;margin-bottom:4px">📞 ${l.length} JSP à ${SEUIL_RAPPEL} absences non justifiées ou plus</div>
+    <div style="font-size:12px;color:var(--gris-txt);margin-bottom:10px">Au-delà de ${SEUIL_RADIATION}, radiation possible (règlement intérieur). C'est le moment de prévenir la famille.</div>
+    ${l.map(x => { const r = dernierRappel(x.j.id); return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:white;border:1px solid #fde3c8;border-radius:8px;padding:8px 12px;margin-bottom:6px">
+      <div style="flex:1;min-width:180px"><strong>${escTexte(x.j.prenom)} ${escTexte(x.j.nom)}</strong> · <span style="color:${x.abs.length >= SEUIL_RADIATION ? '#b91c1c' : '#9a3412'};font-weight:700">${x.abs.length} non justifiée${x.abs.length > 1 ? 's' : ''}</span>
+        <div style="font-size:12px;color:var(--gris-txt)">${r ? 'Rappel envoyé le ' + fmtDate(r.date) + ' (à ' + r.nb + ' absence' + (r.nb > 1 ? 's' : '') + ')' : 'Aucun rappel envoyé'}</div></div>
+      <button class="btn-save" style="padding:5px 12px;font-size:12px" onclick="modalRappelAbsences(${Number(x.j.id)})"><i class="ti ti-mail"></i> Préparer le mail</button>
+    </div>`; }).join('')}
+  </div>`;
+}
+
+// ── 3. Mail de rappel : préparé, relu, envoyé à la main ──
+function modalRappelAbsences(jspId) {
+  const j = DB.jsps.find(x => x.id == jspId); if (!j) return;
+  const abs = absencesNonJustifiees(j.id), r = dernierRappel(j.id);
+  const jour = d => new Date(dateAbsenceNormalisee(d) + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const sujet = 'JSP Cruzy-Quarante — absences de ' + j.prenom;
+  const message = `Bonjour,
+
+Nous constatons que ${j.prenom} a été absent(e) sans justification à ${abs.length} séance${abs.length > 1 ? 's' : ''} JSP cette saison :
+${abs.map(a => '- ' + jour(a.date)).join('\n')}
+
+La présence aux séances est obligatoire. Le règlement intérieur de la section prévoit qu'au-delà de ${SEUIL_RADIATION} absences non justifiées, le JSP pourra être radié.
+
+Si l'une de ces absences avait une raison valable, merci de nous l'indiquer en répondant à ce message (avec un certificat médical en cas de maladie). Pour les prochaines séances, pensez à prévenir à l'avance depuis le Carnet JSP, rubrique « Absences ».
+
+Cordialement,
+Christian Galiana
+Chef de section JSP — CIS Cruzy-Quarante`;
+  openModalWide(`<h3><i class="ti ti-mail"></i> Rappel à la famille de ${escTexte(j.prenom)} ${escTexte(j.nom)}</h3>
+    ${r ? `<div style="background:var(--orange-pale);color:var(--orange);padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:10px">Un rappel a déjà été envoyé le ${escTexte(fmtDate(r.date))}.</div>` : ''}
+    ${j.email ? `<div class="form-group"><label>Destinataire</label><div style="font-size:14px">${escTexte(j.email)}</div></div>
+      <div class="form-group"><label>Objet</label><input type="text" id="ra_sujet" value="${escAttr(sujet)}"></div>
+      <div class="form-group"><label>Message <span style="font-weight:400;color:var(--gris-txt)">(modifiable)</span></label><textarea id="ra_msg" rows="16" style="width:100%;font-size:13px">${escTexte(message)}</textarea></div>
+      <div id="ra_etat" style="font-size:13px;color:var(--gris-txt)"></div>
+      <div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Plus tard</button>
+        <button class="btn-save" id="ra_btn" onclick="envoyerRappelAbsences(${Number(j.id)},${abs.length})"><i class="ti ti-send"></i> Envoyer l'e-mail</button></div>`
+    : `<p style="font-size:14px">Aucune adresse e-mail n'est enregistrée pour cette famille : préviens-la par téléphone.</p>
+      <div class="modal-btns"><button class="btn-save" onclick="closeModal()">OK</button></div>`}`);
+}
+async function envoyerRappelAbsences(jspId, nb) {
+  const j = DB.jsps.find(x => x.id == jspId); if (!j || !j.email) return;
+  const sujet = document.getElementById('ra_sujet').value.trim(), message = document.getElementById('ra_msg').value;
+  const etat = document.getElementById('ra_etat'), btn = document.getElementById('ra_btn');
+  if (!window.emailjs) { etat.textContent = "L'envoi d'e-mails n'est pas disponible (connexion ?)."; etat.style.color = 'var(--rouge)'; return; }
+  if (!confirm('Envoyer ce rappel à ' + j.email + ' ?')) return;
+  btn.disabled = true; btn.textContent = 'Envoi…';
+  try {
+    await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+      email_destinataire: j.email, sujet, message,
+      name: 'Chef Galiana — JSP Cruzy-Quarante', email: 'galiana.christian@gmail.com'
+    });
+  } catch (e) {
+    btn.disabled = false; btn.innerHTML = '<i class="ti ti-send"></i> Envoyer l\'e-mail';
+    etat.textContent = "L'e-mail n'a pas pu partir. Vérifie la connexion et réessaie."; etat.style.color = 'var(--rouge)';
+    return;
+  }
+  if (!DB.rappelsAbsence) DB.rappelsAbsence = [];
+  DB.rappelsAbsence.push({ id: Date.now(), jspId: j.id, date: dateISOLocale(new Date()), nb, par: currentUser.nom || currentUser.login || '' });
+  saveData(); closeModal(); showToast('✅ Rappel envoyé à la famille ' + j.nom); showSection(currentSection);
+}
+
+// ── 4. Candidats au brevet : point d'attention sur la présence ──
+function presenceBrevetHtml(j) {
+  if (!peutVoirAbsences()) return '';
+  const p = presenceJSP(j), nb = absencesNonJustifiees(j.id).length;
+  if (!p.seances && !nb) return '';
+  const taux = p.seances ? Math.round(p.presents / p.seances * 100) : null, alerte = (taux !== null && taux < 80) || nb >= SEUIL_RAPPEL;
+  return `<p style="font-size:12px;margin:6px 0 0;${alerte ? 'color:#b91c1c;font-weight:600' : 'color:var(--gris-txt)'}">${alerte ? '⚠️ ' : ''}${taux !== null ? 'Présence ' + taux + ' % cette saison' : 'Cette saison'}${nb ? ' · ' + nb + ' absence' + (nb > 1 ? 's' : '') + ' non justifiée' + (nb > 1 ? 's' : '') : ''}${alerte ? ' : point d\'attention pour le brevet' : ''}</p>`;
+}
+
+// ── 5. Excuse posée après le début de la séance ──
+function debutSeance(date) {
+  const evts = (DB.planning || []).filter(p => p.date === date && fmtHeurePlanning(p.heure)).sort(triPlanning);
+  return new Date(date + 'T' + (evts.length ? evts[0].heure : HEURE_SEANCE_DEFAUT) + ':00');
+}
+function excuseTardive(d) {
+  if (!d || !d.ts || !d.date) return false;
+  const debut = debutSeance(dateAbsenceNormalisee(d.date));
+  return !isNaN(debut) && d.ts > debut.getTime();
+}
+function badgeTardive(d) {
+  if (!excuseTardive(d)) return '';
+  const h = new Date(d.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return ` <span class="badge badge-orange" title="Excuse envoyée après le début de la séance">⏰ Tardive (${h})</span>`;
 }
 
 function absToutSelectionner(coche) {
@@ -17568,6 +17697,7 @@ function renderParentAccueil() {
   html2 += parentBadgesHtml(j);
 
   // Stats cards
+  html2 += compteurAbsencesFamille(j);
   html2 += '<div class="stats-grid" style="margin-bottom:20px">';
   html2 += '<div class="stat-card '+(absNE>0?'rouge':'vert')+'"><div class="stat-val">'+abs.length+'</div><div class="stat-lbl">Absences ('+absNE+' non excusées)</div></div>';
   html2 += '<div class="stat-card '+(ret.length>0?'orange':'vert')+'"><div class="stat-val">'+ret.length+'</div><div class="stat-lbl">Retards</div></div>';
@@ -17677,6 +17807,7 @@ function renderParentAbsences() {
   return `<div class="section-header"><h2><i class="ti ti-calendar-x" aria-hidden="true"></i> Absences de ${j.prenom}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-add" style="background:var(--bleu-clair)" onclick="modalDemandeAttestation()"><i class="ti ti-certificate"></i> Demander une attestation</button>
       <button class="btn-add" onclick="modalDemandeAbsence()"><i class="ti ti-plus"></i> Prévenir d'une absence</button></div></div>
+    ${compteurAbsencesFamille(j)}
     ${renderDemandesParent(j)}
     ${renderDemandesAttestationParent(j)}
     <div class="table-card"><table>
