@@ -1389,6 +1389,9 @@
   .mdp-recap { display: grid; gap: 8px; max-height: 50vh; overflow: auto; margin-bottom: 6px; }
   .mdp-recap > div { padding: 10px 12px; border-radius: 10px; background: var(--gris-bg); font-size: 14px; }
   .mdp-recap code { display: block; margin-top: 6px; white-space: pre; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; user-select: all; }
+.sortie-bloc{border:1px solid var(--bleu);border-radius:10px;padding:12px 14px;margin:0 0 10px;font-size:14px}
+.sortie-bloc ul{margin:6px 0 0;padding-left:18px}
+.sortie-note{font-size:12px;color:var(--gris-txt);margin:4px 0 8px}
 </style>
 <script>
 // Ouverture instantanée : copie de l'appli gardée sur l'appareil (voir sw.js)
@@ -18050,6 +18053,7 @@ function renderPlanning(moisActif) {
         +'<div style="min-width:36px;text-align:center;background:'+bg+';border-radius:6px;padding:4px 6px"><div style="font-size:18px;font-weight:700;color:'+col+';line-height:1">'+e.date.slice(8)+'</div></div>'
         +'<div style="flex:1;cursor:pointer" onclick="showEvtDetail('+e.id+')"><div style="font-size:14px;font-weight:600">'+escTexte(e.titre)+'</div><div style="font-size:12px;color:var(--gris-txt)">'+(heurePlanning(e) ? '<i class="ti ti-clock" style="font-size:12px"></i> '+heurePlanning(e)+'&nbsp;&nbsp;' : '')+'<i class="ti ti-map-pin" style="font-size:12px"></i> '+escTexte(e.lieu||'')+'</div></div>'
         +'<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:'+bg+';color:'+col+'">'+libelleTypePlanning(e.type)+'</span>'
+        +(e.reponse && peutVoirReponses() ? '<button onclick="modalReponsesSortie('+e.id+')" title="Réponses des familles" aria-label="Réponses des familles" style="background:none;border:none;cursor:pointer;color:var(--bleu);padding:8px;font-size:18px"><i class="ti ti-users"></i></button>' : '')
         +'<button onclick="modalAddPlanning(null,'+e.id+')" title="Modifier" aria-label="Modifier" style="background:none;border:none;cursor:pointer;color:var(--bleu);padding:8px;font-size:18px"><i class="ti ti-pencil"></i></button>'
         +'<button onclick="deleteItem(\'planning\','+e.id+',\'planning\')" title="Supprimer" aria-label="Supprimer" style="background:none;border:none;cursor:pointer;color:var(--rouge);padding:8px;font-size:18px"><i class="ti ti-trash"></i></button>'
         +'</div>';
@@ -18418,6 +18422,8 @@ function modalAddPlanning(datePreremplie, idEdition) {
     <div class="form-group"><label>Type</label>
       <select id="f_type">${types.map(t => `<option value="${escAttr(t[0])}"${t[0] === typeActuel ? ' selected' : ''}>${escTexte(t[1])}</option>`).join('')}</select></div>
     <div class="form-group"><label>Lieu</label><input id="f_lieu" type="text" value="${v('lieu')}" placeholder="CIS Cruzy..."></div>
+    <div class="form-group"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input id="f_reponse" type="checkbox" style="width:20px;height:20px"${e && e.reponse ? ' checked' : ''} onchange="document.getElementById('f_limite_zone').style.display=this.checked?'block':'none'"> Demander une réponse aux familles (présent / absent, covoiturage)</label></div>
+    <div class="form-group" id="f_limite_zone" style="display:${e && e.reponse ? 'block' : 'none'}"><label>Répondre jusqu'au <span style="font-weight:400;color:var(--gris-txt)">(vide : la veille)</span></label><input id="f_limite" type="date" value="${e && e.reponse ? escAttr(e.reponse.limite || '') : ''}"></div>
     <div id="f_erreur" style="color:var(--rouge);font-size:13px;margin-bottom:10px;display:none"></div>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">Annuler</button>
@@ -18434,6 +18440,13 @@ function savePlanning(idEdition) {
   if (!date) return erreur('Choisis une date.');
   if (heureFin && !heure) return erreur("Indique aussi l'heure de début.");
   if (heure && heureFin && heureFin <= heure) return erreur("L'heure de fin doit être après l'heure de début.");
+  let reponse = null;
+  if (document.getElementById('f_reponse').checked) {
+    const limite = document.getElementById('f_limite').value || veilleDe(date);
+    if (limite > date) return erreur("La date limite de réponse doit être au plus tard le jour de l'événement.");
+    // le code relie les réponses à l'événement : conservé tant que la case reste cochée
+    reponse = { code: (e && e.reponse && e.reponse.code) || nouveauCodeSortie(), limite: limite };
+  }
   // alerte vacances : seulement pour un nouvel événement ou si la date change
   if ((!e || e.date !== date) && estJourVacances(date)) {
     const nomVac = getNomVacances(date) || 'vacances scolaires';
@@ -18451,10 +18464,12 @@ function savePlanning(idEdition) {
     Object.assign(e, champs);
     if (heure) e.heure = heure; else delete e.heure;
     if (heureFin) e.heureFin = heureFin; else delete e.heureFin;
+    if (reponse) e.reponse = reponse; else delete e.reponse;
   } else {
     const nouvel = Object.assign({ id: nextId(DB.planning) }, champs);
     if (heure) nouvel.heure = heure;
     if (heureFin) nouvel.heureFin = heureFin;
+    if (reponse) nouvel.reponse = reponse;
     DB.planning.push(nouvel);
   }
   // le planning affiché suit le mois de l'événement
@@ -19155,6 +19170,7 @@ function renderAgendaParent(saison) {
     parDate[it.date].forEach(e => {
       html += '<div class="agenda-evt"><span class="agenda-titre">'+escTexte(e.titre)+'</span><span class="prochaine-type type-'+e.type+'">'+libelleTypePlanning(e.type)+'</span></div>';
       if (heurePlanning(e)) html += '<div class="agenda-lieu"><i class="ti ti-clock"></i> '+heurePlanning(e)+'</div>';
+      if (e.reponse && !sortieCloturee(e)) html += '<div class="agenda-lieu"><i class="ti ti-users"></i> Réponse demandée : présent ou absent</div>';
       if (e.lieu && e.lieu.trim()) html += '<div class="agenda-lieu"><i class="ti ti-map-pin"></i> '+escTexte(e.lieu)+'</div>';
     });
     if (items2.length) {
@@ -19198,7 +19214,8 @@ function modalJourParent(dateStr) {
   if (evts.length) {
     evtsHtml = '<div style="margin-bottom:16px">' + evts.map(function(e){
       return '<div style="font-size:13px;background:'+(typeBg[e.type]||'#f3f4f6')+';color:'+(typeColors[e.type]||'#374151')+';border-radius:8px;padding:10px 14px;margin-bottom:6px;font-weight:600">'
-        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(heurePlanning(e)?' · '+heurePlanning(e):'')+((e.lieu && e.lieu.trim())?' — '+escAttr(e.lieu):'')+piecesJointesEvtHtml(e, true)+'</div>';
+        + '<i class="ti ti-calendar-event"></i> '+escAttr(e.titre)+(heurePlanning(e)?' · '+heurePlanning(e):'')+((e.lieu && e.lieu.trim())?' — '+escAttr(e.lieu):'')+piecesJointesEvtHtml(e, true)+'</div>'
+        + (e.reponse && currentUser && currentUser.role === 'parent' ? '<div id="sortie-'+e.id+'" class="sortie-bloc">Chargement de votre réponse…</div>' : '');
     }).join('') + '</div>';
   }
   var lienHtml = progHtml ? '<p style="font-size:13px;margin-top:6px;margin-bottom:16px"><a href="'+LIEN_COURS_JSP_DRIVE+'" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Ouvrir tous les supports de cours (Google Drive)</a></p>' : '';
@@ -19208,6 +19225,128 @@ function modalJourParent(dateStr) {
     + lienHtml
     + '<div class="modal-btns"><button class="btn-cancel" onclick="closeModal()">Fermer</button></div>';
   openModalWide(html);
+  if (currentUser && currentUser.role === 'parent' && evts.some(function(e){ return e.reponse; })) afficherReponsesFamille(evts);
+}
+
+// ══════════════════════════════════════════
+//  SORTIES : présent / absent et covoiturage
+// ══════════════════════════════════════════
+// Serveur : carnet_sortie_repondre, carnet_sorties_famille, carnet_sorties_admin (sql/2026-12-26_sorties_reponses.sql).
+// Les réponses ne sont pas dans le carnet : le serveur filtre ce qu'une famille voit des autres.
+let sortiesFamille = null;
+
+function nouveauCodeSortie() { return Array.from(crypto.getRandomValues(new Uint8Array(12)), o => o.toString(16).padStart(2, '0')).join(''); }
+function veilleDe(date) { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() - 1); return dateISOLocale(d); }
+function sortieCloturee(e) { return dateISOLocale(new Date()) > (e.reponse.limite || e.date); }
+function peutVoirReponses() { return !!currentUser && (currentUser.role === 'admin' || !!(currentUser.acces && currentUser.acces.planning)); }
+function sortieErreurTexte(code) {
+  return ({ cloturee: 'La date limite de réponse est passée.', introuvable: "Cet événement n'attend plus de réponse.", format: 'Vérifiez le numéro de téléphone (chiffres seulement) et le nombre de places.', acces: "Ce compte n'a pas accès aux réponses.", 'hors-ligne': 'Connexion internet nécessaire.' })[code] || 'Les réponses ne sont pas disponibles pour le moment, réessayez plus tard.';
+}
+function pluriel(n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); }
+function ligneCovoit(r, nom) {
+  return '<li>' + escTexte(nom) + ' : ' + (r.transport === 'offre' ? 'propose ' : 'cherche ') + pluriel(Number(r.places) || 0, 'place')
+    + (r.tel ? ' · <a href="tel:' + escAttr(r.tel.replace(/[^0-9+]/g, '')) + '">' + escTexte(r.tel) + '</a>' : '') + '</li>';
+}
+
+// Famille : remplit le bloc de chaque événement de la journée affichée
+async function afficherReponsesFamille(evts) {
+  let erreur = null;
+  try { sortiesFamille = await rhRpc('carnet_sorties_famille'); }
+  catch (e) { erreur = sortieErreurTexte(e.message); }
+  evts.filter(e => e.reponse).forEach(e => {
+    const zone = document.getElementById('sortie-' + e.id);
+    if (!zone) return;
+    if (erreur) { zone.textContent = erreur; return; }
+    const r = sortiesFamille.reponses[e.reponse.code];
+    const autres = sortiesFamille.autres[e.reponse.code] || [];
+    const ferme = sortieCloturee(e);
+    let h = '<b>' + (!r ? 'Votre enfant sera-t-il là ?' : r.presence ? '✅ Présent' : '❌ Absent') + '</b>';
+    if (r && r.transport) h += '<div>Covoiturage : vous ' + (r.transport === 'offre' ? 'proposez ' : 'cherchez ') + pluriel(Number(r.places), 'place') + '</div>';
+    h += '<div class="sortie-note">' + (ferme ? 'Les réponses sont closes. Pour un changement, contactez le chef de section.' : 'Réponse possible jusqu\'au ' + fmtDate(e.reponse.limite || e.date) + '.') + '</div>';
+    if (!ferme) h += '<button class="btn-save" onclick="modalRepondreSortie(' + e.id + ')">' + (r ? 'Modifier ma réponse' : 'Répondre') + '</button>';
+    if (autres.length) h += '<div style="margin-top:10px"><b>Covoiturage des autres familles</b><ul>' + autres.map(a => ligneCovoit(a, a.prenom)).join('') + '</ul></div>';
+    zone.innerHTML = h;
+  });
+}
+
+function modalRepondreSortie(evtId) {
+  const e = DB.planning.find(x => x.id == evtId);
+  if (!e || !e.reponse) return;
+  const r = (sortiesFamille && sortiesFamille.reponses[e.reponse.code]) || {};
+  const opt = (v, t) => '<option value="' + v + '"' + ((r.transport || '') === v ? ' selected' : '') + '>' + t + '</option>';
+  openModal('<h3><i class="ti ti-users"></i> ' + escTexte(e.titre) + '</h3>'
+    + '<div class="form-group"><label>Présence</label><select id="s_presence" onchange="document.getElementById(\'s_covoit\').style.display=this.value===\'1\'?\'block\':\'none\'">'
+    + '<option value="1">Présent</option><option value="0"' + (r.presence === false ? ' selected' : '') + '>Absent</option></select></div>'
+    + '<div id="s_covoit" style="display:' + (r.presence === false ? 'none' : 'block') + '">'
+    + '<div class="form-group"><label>Covoiturage</label><select id="s_transport" onchange="document.getElementById(\'s_detail\').style.display=this.value?\'block\':\'none\'">'
+    + opt('', 'Rien à signaler') + opt('offre', "J'ai des places") + opt('demande', 'Il me faut une place') + '</select></div>'
+    + '<div id="s_detail" style="display:' + (r.transport ? 'block' : 'none') + '">'
+    + '<div class="form-group"><label>Nombre de places</label><input id="s_places" type="number" min="1" max="8" value="' + (Number(r.places) || 1) + '"></div>'
+    + '<div class="form-group"><label>Téléphone <span style="font-weight:400;color:var(--gris-txt)">(facultatif)</span></label><input id="s_tel" type="tel" maxlength="20" value="' + escAttr(r.tel || '') + '"></div>'
+    + '<p class="sortie-note">Les familles qui viennent à cette sortie verront le prénom de votre enfant, les places et ce numéro.</p></div></div>'
+    + '<div id="s_erreur" style="color:var(--rouge);font-size:13px;margin-bottom:10px;display:none"></div>'
+    + '<div class="modal-btns"><button class="btn-cancel" onclick="modalJourParent(\'' + escAttr(e.date) + '\')">Annuler</button>'
+    + '<button class="btn-save" id="s_envoyer" onclick="envoyerReponseSortie(' + e.id + ')">Envoyer</button></div>');
+}
+
+async function envoyerReponseSortie(evtId) {
+  const e = DB.planning.find(x => x.id == evtId);
+  if (!e || !e.reponse) return;
+  const val = id => document.getElementById(id).value;
+  const bouton = document.getElementById('s_envoyer');
+  bouton.disabled = true;
+  try {
+    await rhRpc('carnet_sortie_repondre', { p_code: e.reponse.code, p_presence: val('s_presence') === '1', p_transport: val('s_transport'),
+      p_places: parseInt(val('s_places'), 10) || 0, p_tel: val('s_tel').trim() });
+    showToast('Merci, votre réponse est enregistrée.');
+    modalJourParent(e.date);
+  } catch (err) {
+    const zone = document.getElementById('s_erreur');
+    if (zone) { zone.textContent = sortieErreurTexte(err.message); zone.style.display = 'block'; bouton.disabled = false; }
+  }
+}
+
+// Encadrement : qui vient, qui manque, les places
+async function modalReponsesSortie(evtId) {
+  const e = DB.planning.find(x => x.id == evtId);
+  if (!e || !e.reponse) return;
+  const titre = '<h3><i class="ti ti-users"></i> ' + escTexte(e.titre) + ' · ' + fmtDate(e.date) + '</h3>';
+  const fermer = '<button class="btn-cancel" onclick="closeModal()">Fermer</button>';
+  openModalWide(titre + '<p>Chargement des réponses…</p><div class="modal-btns">' + fermer + '</div>');
+  let reponses;
+  try { reponses = (await rhRpc('carnet_sorties_admin')).reponses.filter(r => r.code === e.reponse.code); }
+  catch (err) { openModalWide(titre + '<p>' + escTexte(sortieErreurTexte(err.message)) + '</p><div class="modal-btns">' + fermer + '</div>'); return; }
+  const parJsp = {};
+  reponses.forEach(r => { parJsp[r.jspId] = r; });
+  const presents = [], absents = [], sans = [], covoit = [];
+  let offertes = 0, demandees = 0;
+  DB.jsps.slice().sort((a, b) => (a.prenom || '').localeCompare(b.prenom || '')).forEach(j => {
+    const r = parJsp[String(j.id)], nom = (j.prenom || '') + ' ' + (j.nom || '');
+    if (!r) return sans.push(nom);
+    if (!r.presence) return absents.push(nom);
+    presents.push(nom);
+    if (r.transport === 'offre') offertes += Number(r.places);
+    if (r.transport === 'demande') demandees += Number(r.places);
+    if (r.transport) covoit.push(ligneCovoit(r, nom));
+  });
+  const liste = (t, l) => '<div style="margin-bottom:12px"><b>' + t + ' (' + l.length + ')</b><div style="font-size:14px">' + (l.length ? l.map(escTexte).join(', ') : 'personne') + '</div></div>';
+  openModalWide(titre
+    + '<p class="sortie-note">Réponses jusqu\'au ' + fmtDate(e.reponse.limite || e.date) + '.</p>'
+    + liste('✅ Présents', presents) + liste('❌ Absents', absents) + liste('⏳ Sans réponse', sans)
+    + '<div style="margin-bottom:12px"><b>Covoiturage</b> : ' + pluriel(offertes, 'place') + ' proposée' + (offertes > 1 ? 's' : '') + ', ' + demandees + ' demandée' + (demandees > 1 ? 's' : '')
+    + (demandees > offertes ? ' <b style="color:var(--rouge)">(il en manque ' + (demandees - offertes) + ')</b>' : '')
+    + (covoit.length ? '<ul style="padding-left:18px;margin-top:6px">' + covoit.join('') + '</ul>' : '') + '</div>'
+    + '<div class="modal-btns" style="flex-wrap:wrap">' + fermer
+    + (sans.length && !sortieCloturee(e) ? '<button class="btn-save" style="background:#25D366" onclick="relancerSortie(' + e.id + ')"><i class="ti ti-brand-whatsapp"></i> Préparer un rappel</button>' : '') + '</div>');
+}
+
+// Message général pour le groupe des parents : aucun nom, et c'est toujours le chef de section qui l'envoie
+function relancerSortie(evtId) {
+  const e = DB.planning.find(x => x.id == evtId);
+  if (!e || !e.reponse) return;
+  const txt = 'Bonjour à tous, pensez à répondre dans le Carnet JSP pour « ' + e.titre + ' » du ' + fmtDate(e.date)
+    + ' (présent ou absent, et covoiturage), avant le ' + fmtDate(e.reponse.limite || e.date) + ' inclus. Ouvrez le Planning et touchez la date. Merci !';
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
 
 // ══════════════════════════════════════════
@@ -24699,6 +24838,7 @@ function showEvtDetail(id) {
     <div class="modal-btns">
       <button class="btn-cancel" onclick="closeModal()">Fermer</button>
       <button class="btn-danger" onclick="deleteItem('planning',${e.id},'planning');closeModal()"><i class="ti ti-trash"></i> Supprimer</button>
+      ${e.reponse && peutVoirReponses() ? `<button class="btn-save" onclick="modalReponsesSortie(${e.id})"><i class="ti ti-users"></i> Réponses des familles</button>` : ''}
       <button class="btn-save" onclick="modalAddPlanning(null,${e.id})"><i class="ti ti-pencil"></i> Modifier</button>
     </div>`);
 }
