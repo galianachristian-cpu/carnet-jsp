@@ -29,7 +29,13 @@
 1. **Une branche par fonctionnalité**, au nom parlant (ex. `passages-grade`, `course-podium`), puis une pull request fusionnée dans `main`.
 2. Titres de commit en français, sous la forme « Module : ce qui change » (ex. « Passages de grade : … », « Tombola : … »).
 3. Une modification de la base = un script daté dans `sql/` (`AAAA-MM-JJ_sujet.sql`). Avant de modifier une fonction existante, garder une copie de sa version précédente (comme `sql/sauvegarde_…`). C'est l'utilisateur qui exécute ces scripts dans Supabase.
-4. `node outils/carte.cjs`, puis vérifier dans un navigateur (Playwright est disponible) avant de fusionner : le site est mis en ligne dès que `main` change.
+4. `node outils/carte.cjs`, puis **`NODE_PATH=/opt/node22/lib/node_modules node tests/carnet.cjs`** (une vingtaine de secondes ; un mot en plus ne lance que les essais dont le titre le contient), puis vérifier la nouveauté dans un navigateur avant de fusionner : le site est mis en ligne dès que `main` change. GitHub relance les tests sur chaque PR : ne pas fusionner s'ils échouent.
+
+## Tests automatiques (`tests/`)
+- `carnet.cjs` : les essais (connexion sur appareil neuf et **déjà servi**, pages des familles, absences, sans réseau, encadrement, inscription). `faux-serveur.cjs` : faux Supabase et personnes inventées ; le navigateur de test ne peut joindre que cet ordinateur. **Jamais de vraie donnée dedans.**
+- Nouvelle page famille, ou bug corrigé : ajouter un essai. Fonction SQL modifiée (`carnet_vue_famille`, `carnet_fusion_famille`…) : reprendre la même règle dans `faux-serveur.cjs`, qui ne vérifie pas le vrai SQL.
+- `bugConnu` sur un essai : bug signalé à l'utilisateur, pas encore corrigé. La marque est à retirer avec la correction (le test échoue tant qu'elle reste).
+- Tester une autre version : `CARNET_RACINE=<dossier> node tests/carnet.cjs`.
 
 ## Préférences de l'utilisateur
 - Réponses en français, franches, sans jargon. Une seule étape à la fois quand il doit faire une manipulation lui-même (captures d'écran à l'appui).
