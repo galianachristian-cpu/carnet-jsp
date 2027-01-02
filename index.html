@@ -2104,10 +2104,18 @@ async function loadFromCloud(dejaLu) {
   }
 }
 
+// Copie gardée sur l'appareil, ou null si elle est absente ou abîmée : une copie illisible ne doit jamais
+// bloquer la connexion (le carnet complet revient du cloud, et remplace cette copie).
+function lireCopieLocale() {
+  try {
+    const d = JSON.parse(localStorage.getItem('carnet_jsp_v5') || 'null');
+    return estObjetSimple(d) && Array.isArray(d.jsps) && Array.isArray(d.users) ? d : null;
+  } catch (e) { return null; }
+}
+
 function loadData() {
-  const d = localStorage.getItem('carnet_jsp_v5');
-  if (d) {
-    const parsed = JSON.parse(d);
+  const parsed = lireCopieLocale();
+  if (parsed) {
     if (!parsed.saison) parsed.saison = '2025-2026';
     if (!parsed.allSaisons) parsed.allSaisons = ['2025-2026'];
     if (!parsed.habillement) parsed.habillement = [];
@@ -23771,7 +23779,7 @@ function renderMessagerie() {
 
   const lignesMsgs = sorted.map(m => {
     const dest = m.jspId === 'tous' ? 'Tous les parents'
-      : m.jspId && m.jspId.startsWith('niveau:') ? 'Parents ' + m.jspId.replace('niveau:','')
+      : String(m.jspId).startsWith('niveau:') ? 'Parents ' + m.jspId.replace('niveau:','')
       : (DB.jsps.find(j=>j.id==m.jspId) ? 'Famille '+DB.jsps.find(j=>j.id==m.jspId).nom : '—');
     const d = new Date(m.ts);
     const dateStr = d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
@@ -23780,7 +23788,7 @@ function renderMessagerie() {
     // Calculer qui doit accuser réception
     let jspsCibles = [];
     if (m.jspId === 'tous') jspsCibles = DB.jsps;
-    else if (m.jspId && m.jspId.startsWith('niveau:')) jspsCibles = DB.jsps.filter(j => j.promotion === m.jspId.replace('niveau:',''));
+    else if (String(m.jspId).startsWith('niveau:')) jspsCibles = DB.jsps.filter(j => j.promotion === m.jspId.replace('niveau:',''));
     else { const jFound = DB.jsps.find(j=>j.id==m.jspId); if(jFound) jspsCibles=[jFound]; }
 
     const nbCibles = jspsCibles.length;
@@ -23895,7 +23903,7 @@ function accuserReception(msgId) {
 function renderParentMessages() {
   const j = getMyJSP();
   if (!j) return '<p>Aucun JSP associé.</p>';
-  const msgs = (DB.messages||[]).filter(m => m.jspId == j.id || m.jspId === 'tous' || (m.jspId && m.jspId.startsWith('niveau:') && m.jspId.replace('niveau:','') === j.promotion))
+  const msgs = (DB.messages||[]).filter(m => m.jspId == j.id || m.jspId === 'tous' || (String(m.jspId).startsWith('niveau:') && m.jspId.replace('niveau:','') === j.promotion))
     .sort((a,b) => b.ts - a.ts);
 
   const initiales = j.prenom[0]+j.nom[0];
@@ -23942,7 +23950,7 @@ function countUnreadMessages() {
   const j = getMyJSP();
   if (!j || !DB.messages) return 0;
   return DB.messages.filter(m => {
-    if (!(m.jspId == j.id || m.jspId === 'tous' || (m.jspId && m.jspId.startsWith('niveau:') && m.jspId.replace('niveau:','') === j.promotion))) return false;
+    if (!(m.jspId == j.id || m.jspId === 'tous' || (String(m.jspId).startsWith('niveau:') && m.jspId.replace('niveau:','') === j.promotion))) return false;
     const dejaAccuse = (m.accuses||[]).find(a => a.jspId === j.id);
     return !dejaAccuse && !m.lu;
   }).length;
