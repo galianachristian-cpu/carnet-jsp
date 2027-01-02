@@ -1,0 +1,27 @@
+# Ouvre le Carnet dans un vrai navigateur et vérifie ce dont les familles et le chef se servent (tests/carnet.cjs).
+# Faux serveur et personnes inventées : la vraie base n'est jamais contactée.
+# N'a aucun effet sur la publication du site : en cas d'échec, ne pas fusionner dans main.
+name: Tests du Carnet
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Connexion, familles, hors réseau
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/carnet.cjs
