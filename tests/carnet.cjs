@@ -47,6 +47,14 @@ essai('connexion : famille, appareil avec une copie d’une très ancienne versi
   const page = await a.ouvrir(site.url); await connecter(page, FAMILLE);
   contient(await contenu(page), 'Zoé Exemple', 'sur l’accueil');
 });
+essai('connexion : copie du téléphone abîmée, le carnet s’ouvre quand même', async ({ a }) => {
+  for (const abimee of ['{"jsps":[{"id":1', 'null', '[]', '{"jsps":"x","absences":{}}']) {
+    const vide = await a.ouvrir(site.url + 'manifest.json'); await vide.evaluate(t => localStorage.setItem('carnet_jsp_v5', t), abimee); await vide.close();
+    const page = await a.ouvrir(site.url); await connecter(page, FAMILLE).catch(e => { throw new Error('copie « ' + abimee + ' » : ' + e.message); });
+    contient(await contenu(page), 'Zoé Exemple', 'sur l’accueil');
+    verifier((JSON.parse(await page.evaluate(() => localStorage.getItem('carnet_jsp_v5'))).jsps || []).length === 1, 'la copie abîmée n’a pas été remplacée'); await page.close();
+  }
+});
 essai('connexion : le chef, appareil neuf puis déjà servi', async ({ a }) => {
   for (let i = 0; i < 2; i++) {
     const page = await a.ouvrir(site.url); await connecter(page, CHEF);
@@ -194,7 +202,7 @@ essai('encadrement : le chef accepte l’absence signalée, la famille la voit',
 essai('encadrement : la Messagerie s’ouvre après « Prévenir la famille » (documents à fournir)', async ({ a }) => {
   const page = await a.ouvrir(site.url); await connecter(page, CHEF);
   await page.evaluate(() => prevenirFamilleDocuments(2)); await synchro(page); contient(await aller(page, 'messagerie'), 'Documents à fournir', 'dans la Messagerie');
-}, { bugConnu: 'la page Messagerie du chef ne s’ouvre plus après ce message (numéro du jeune rangé en nombre au lieu de texte)' });
+});
 
 /* ───────── Autres pages publiques ───────── */
 essai('inscription : du début à l’envoi, réponses gardées si la page se recharge', async ({ a, s }) => {
